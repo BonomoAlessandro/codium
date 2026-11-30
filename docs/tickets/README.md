@@ -26,7 +26,7 @@ Die Tickets zerlegen die [Spezifikation](../specs/codium-v1.md) in Abschnitte, d
     - Fenster öffnen ausserhalb des Bildschirms, nicht aktivierbar (Windows bringt sie nie in den Vordergrund) und ohne Taskleisten-Eintrag, und speichern ihre Lage nicht.
     - „Nach vorne holen“, „Open in Explorer“, das Öffnen externer Programme und die Zwischenablage werden nicht ausgeführt, sondern im Hauptprozess aufgezeichnet. Playwright liest die Aufzeichnung über die Auswertung im Hauptprozess.
     - Der Papierkorb ist ein Ordner im Test-Datenordner.
-    - Die TypeScript-Server laden keine Typpakete über npm (ATA) in den gemeinsamen Ordner `%LOCALAPPDATA%\Microsoft\TypeScript`; dasselbe gilt für jeden Kern des Testgerüsts (`testModeCoreOptions`, Ticket 40).
+    - Die TypeScript-Server laden keine Typpakete über npm (ATA) in den gemeinsamen Ordner `%LOCALAPPDATA%\Microsoft\TypeScript`, und ihr LOCALAPPDATA zeigt in den Datenordner; dasselbe gilt für jeden Kern des Testgerüsts (`testModeCoreOptions`, Ticket 40).
   - `CODIUM_TEST_DATA_DIR` ersetzt `%APPDATA%` als Wurzel des Datenordners (eigene Daten, eigene Einzelinstanz-Sperre). Ein umgeleitetes `APPDATA` allein genügt nicht.
   - `CODIUM_TEST_PICK_DIR=<Ordner>` beantwortet jede Ordnerauswahl; ohne die Variable gilt die Auswahl als abgebrochen.
   - `CODIUM_TEST_NO_GIT=1` lässt Codium so tun, als fehle Git.

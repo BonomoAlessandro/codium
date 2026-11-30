@@ -61,9 +61,10 @@ erklären die Hintergründe.
   Datei unbekannter Art als Quelldatei laden soll, statt sie abzulehnen; behoben ist das laut Ticket 30 erst im
   Quelltext nach 7.0.2. Codium meldet ihm seit Ticket 36 nur Dokumente seiner Sprachen, auch beim Start und nach
   Neustarts; eine neuere Version würde das Risiko ganz beseitigen (36).
-- Bei JavaScript ohne eigene Typangaben lädt der TypeScript-Server in der App Typpakete über npm (ATA), wie in VS Code:
-  mit den npm-Einstellungen des Rechners in den Ordner `%LOCALAPPDATA%\Microsoft\TypeScript`, den auch andere Editoren
-  nutzen. In allen Testläufen ist das aus (Entscheid des Nutzers 2026-11-30; 40).
+- Für Dateien ohne tsconfig.json (implizite Projekte, auch TypeScript), mit jsconfig.json oder mit tsconfig.json und
+  `typeAcquisition.enable` lädt der TypeScript-Server in der App die Typpakete nicht installierter Bibliotheken über npm
+  (ATA), wie in VS Code: mit den npm-Einstellungen des Rechners in den Ordner `%LOCALAPPDATA%\Microsoft\TypeScript`, den
+  auch andere Editoren nutzen. In allen Testläufen ist das aus (Entscheid des Nutzers 2026-11-30; 40).
 - Vervollständigung ohne Herkunftsmodul (`labelDetails`); Ctrl + N findet Type-Aliase mit TypeScript 6 nicht (13).
 - Zu Zeile (Ctrl + G) über wenige Zeilen erzeugt keinen Eintrag im Zurück/Vor-Verlauf (erst ab Dateiwechsel oder mehr
   als 10 Zeilen; 13).
