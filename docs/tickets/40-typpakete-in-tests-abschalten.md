@@ -1,6 +1,6 @@
 # 40 – Typpakete von npm (ATA) in allen Testläufen abschalten
 
-Status: `ready-for-agent` · Typ: AFK
+Status: `erledigt` (2026-11-30) · Typ: AFK
 Blockiert durch: –
 User Stories: keine eigene
 Spezifikation: „Sprachverständnis“ (TypeScript), Testläufe

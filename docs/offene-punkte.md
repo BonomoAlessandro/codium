@@ -15,14 +15,8 @@ erklären die Hintergründe.
 3. **Symbol und Signatur des Installers** (Ticket 22): Erledigt. Das eigene Symbol tragen Installer und Deinstallierer
    seit Ticket 24; dass der Installer nicht signiert ist, steht unter „Bekannte Grenzen“.
 4. **TypeScript fremder Projekte** (Ticket 12): Entschieden am 2026-11-30: so lassen; steht unter „Bekannte Grenzen“.
-5. **minimatch in electron-builder** (nur Werkzeug für den Installer, nicht in der App; Ticket 39): `npm audit` meldet
-   am 2026-11-30 noch 6 Meldungen mittlerer Stufe, alle aus einer Lücke in minimatch 7.0.0 bis 11.0.0 (Rechenlast mit
-   bösartigen Suchmustern, GHSA-g3hv-75wg-m249). Betroffen sind minimatch 9.0.9 (über `@electron/universal` 2.0.3, fest
-   verlangt) und 10.2.6 (über `app-builder-lib`, verlangt `^10.2.5`), beide in electron-builder 26.18.0; die Muster
-   stammen aus der eigenen `package.json`. Behoben ist es erst in minimatch 11. Auch das neueste electron-builder 26.x
-   (26.18.1) und die Vorabversion 27 verlangen noch minimatch 10; `npm audit fix --force` würde electron-builder auf
-   25.1.0 zurückstufen (Breaking Change). Vorschlag: so lassen, bis electron-builder minimatch 11 verlangt, und dann
-   heben.
+5. **minimatch in electron-builder** (Ticket 39): Entschieden am 2026-11-30: so lassen, bis electron-builder minimatch 11
+   verlangt, dann heben; steht unter „Bekannte Grenzen“.
 
 ## Bei der Abnahme besonders prüfen
 
@@ -41,6 +35,12 @@ erklären die Hintergründe.
 
 ## Bekannte Grenzen (bewusst so gelassen)
 
+- `npm audit` meldet 6 Lücken mittlerer Stufe in minimatch 9.0.9 und 10.2.6 (Rechenlast mit bösartigen Suchmustern,
+  GHSA-g3hv-75wg-m249), beide nur in electron-builder 26.18.0, dem Werkzeug für den Installer; in der App steckt
+  minimatch nicht, und die Muster stammen aus der eigenen `package.json`. Behoben ist es erst in minimatch 11, das
+  auch electron-builder 26.18.1 und die Vorabversion 27 noch nicht verlangen; `npm audit fix --force` würde
+  electron-builder auf 25.1.0 zurückstufen. Bewusst so gelassen, bis ein electron-builder minimatch 11 verlangt; dann
+  heben (Entscheid des Nutzers 2026-11-30; 39).
 - Der Installer ist nicht signiert; SmartScreen fragt beim ersten Start. Code-Signing ist laut Spezifikation
   ausserhalb des Umfangs (22).
 - Beim Öffnen eines Projekts startet Codium dessen eigenes TypeScript (`tsc.exe` bzw. `tsserver.js` aus
@@ -125,7 +125,10 @@ Stand 2026-11-25, nach Ticket 28. Gelegentlich rot, einzeln jeweils grün:
   auch einzeln etwa 1 von 4 Mal direkt nach einem vollen Lauf, danach mit Diagnose 16 Mal grün. Am 2026-11-26
   (Ticket 32) wieder einmal in einem vollen Lauf (105 von 106, „expected 0 to be greater than 0“ nach 30 s, kein
   Standby); einzeln danach 3 von 3 grün, der nächste volle Lauf grün.
-- UI: einzelne Zeitüberschreitungen im Dateibaum, im Terminal und im zeitbasierten Hinweis-Test (layout).
+- UI: einzelne Zeitüberschreitungen im Dateibaum, im Terminal und im zeitbasierten Hinweis-Test (layout). Am
+  2026-11-30 (Ticket 40, nach dem Review) in einem vollen Lauf „zeigt ohne Repository kein Branch-Menü …“
+  (`git.test.ts`): Zeitlimit 90 s ohne hängenden Schritt, leeres Projekt ohne Sprachserver; kein Standby, einzeln
+  dreimal grün, der nächste volle Lauf grün.
 - Langsam: einmal 4 Terminal-Tests; einmal ein Absturz des Test-Workers in `terminal.test.ts` (0xC0000005, node-pty).
 
 Behoben am 2026-11-24 (Ticket 27, Ursachen und Messungen dort):
