@@ -2,6 +2,7 @@
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
+import { assertOnlyCodiumDompurify, monacoUsesCodiumDompurify } from './scripts/monacoDompurify.mjs';
 
 const dev = process.argv.includes('--dev');
 
@@ -35,9 +36,11 @@ const browser = {
   platform: 'browser',
   target: 'chrome130',
   define: { 'process.env.NODE_ENV': JSON.stringify(dev ? 'development' : 'production') },
+  // Für die Prüfung auf fremde DOMPurify-Kopien nach dem Bauen (Ticket 39).
+  metafile: true,
 };
 
-await Promise.all([
+const [, , renderer, mermaid, worker] = await Promise.all([
   build({
     ...common,
     entryPoints: ['src/main/main.ts'],
@@ -69,7 +72,8 @@ await Promise.all([
     jsx: 'automatic',
     loader: { '.ttf': 'file', '.woff': 'file', '.woff2': 'file', '.svg': 'file' },
     assetNames: 'assets/[name]-[hash]',
-    plugins: [monacoWithoutLanguageServices],
+    // Monaco bekommt DOMPurify aus dem Paket von Codium statt aus seiner eingebetteten Kopie (Ticket 39).
+    plugins: [monacoWithoutLanguageServices, monacoUsesCodiumDompurify],
   }),
   build({
     ...browser,
@@ -85,6 +89,14 @@ await Promise.all([
     outfile: 'dist/renderer/editor.worker.js',
     format: 'iife',
   }),
+]);
+
+// Schutz vor Rückfall (Ticket 39): In den Dateien der Oberfläche steckt DOMPurify nur in der Version von Codium. Bringt
+// ein späteres Monaco wieder eine eigene Kopie auf anderem Weg mit, bricht das Bauen hier ab.
+assertOnlyCodiumDompurify([
+  { file: 'dist/renderer/renderer.js', metafile: renderer.metafile, mustContain: true },
+  { file: 'dist/renderer/mermaid.js', metafile: mermaid.metafile },
+  { file: 'dist/renderer/editor.worker.js', metafile: worker.metafile },
 ]);
 
 // jdtls und Lombok für den Java-Sprachserver (Ticket 14), mit Prüfsummen; ohne Netz geht das Bauen weiter.
