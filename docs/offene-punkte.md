@@ -7,17 +7,20 @@ erklären die Hintergründe.
 
 ## Zu entscheiden
 
-1. **dompurify** (Markdown-Vorschau, läuft in der App): `npm audit` meldet eine Lücke mittlerer Stufe für
-   dompurify ≤ 3.4.16, insgesamt 6 mittlere Meldungen (darunter minimatch). Das Update gilt laut `npm audit fix --force`
-   als Breaking Change. Aktualisieren und die Markdown-Vorschau neu prüfen?
-2. **Sehr grosse Werte im Tabelleninhalt** (Ticket 21): Zellen im Megabyte-Bereich (etwa grosses JSON) kommen je Seite
-   vollständig in die Oberfläche, und die Zeilen werden beim Tippen ohne Memoisierung neu gezeichnet. Werte gekürzt
-   laden (Anzeige) und erst im Editor bzw. für den Vergleich vollständig?
-3. **Schliessen mit offenen Tabellen-Änderungen** (Ticket 21): Nur das Schliessen des Tabs fragt nach; das Schliessen
-   des Fensters und „Exit“ verwerfen einen offenen Änderungssatz ohne Rückfrage.
-4. **Symbol und Signatur des Installers** (Ticket 22): Der Installer hat das Standard-Symbol von Electron und ist nicht
-   signiert (SmartScreen fragt beim ersten Start). Ein eigenes Symbol wäre ein kleines Ticket; Code-Signing ist laut
-   Spezifikation ausserhalb des Umfangs.
+1. **dompurify** (läuft in der App): `npm audit` meldete am 2026-11-22 eine Lücke mittlerer Stufe für
+   dompurify ≤ 3.4.16, insgesamt 6 mittlere Meldungen (darunter minimatch). Die eigene Kopie für die Markdown-Vorschau
+   ist 3.4.17 und nicht betroffen. Betroffen ist die Kopie, die Monaco 0.57.0 mit fester Version 3.4.15 mitbringt
+   (`node_modules/monaco-editor/node_modules/dompurify`); Monaco reinigt damit HTML in Hover-Texten und Markdown.
+   `npm audit fix --force` würde Monaco wechseln (Breaking Change). Möglicher Weg ohne Monaco-Wechsel: Monacos Kopie über
+   `overrides` in `package.json` auf die aktuelle 3.4.x heben und Hover und Markdown-Vorschau neu prüfen. Machen oder
+   lassen?
+2. **Sehr grosse Werte im Tabelleninhalt** (Ticket 21): Entschieden am 2026-11-30: In der Tabelle steht eine gekürzte
+   Fassung, der vollständige Inhalt ist schnell und einfach zu sehen. Umsetzung in
+   [Ticket 37](tickets/37-datenbank-lange-werte-gekuerzt.md).
+3. **Schliessen mit offenen Tabellen-Änderungen** (Ticket 21): Entschieden am 2026-11-30: Es wird nachgefragt.
+   Umsetzung in [Ticket 38](tickets/38-datenbank-rueckfrage-beim-schliessen.md).
+4. **Symbol und Signatur des Installers** (Ticket 22): Erledigt. Das eigene Symbol tragen Installer und Deinstallierer
+   seit Ticket 24; dass der Installer nicht signiert ist, steht unter „Bekannte Grenzen“.
 5. **TypeScript fremder Projekte** (Ticket 12): Beim Öffnen eines Projekts startet Codium dessen eigenes TypeScript
    (`tsc.exe` bzw. `tsserver.js` aus `node_modules`) ohne Vertrauensabfrage. So spezifiziert, aber ein bewusstes Risiko
    bei fremden Repositories.
@@ -43,6 +46,8 @@ erklären die Hintergründe.
 
 ## Bekannte Grenzen (bewusst so gelassen)
 
+- Der Installer ist nicht signiert; SmartScreen fragt beim ersten Start. Code-Signing ist laut Spezifikation
+  ausserhalb des Umfangs (22).
 - Umbenennen einer offenen Datei verliert ihren Rückgängig-Verlauf (Monaco führt Modelle unter ihrer Adresse; 05).
 - Ctrl + Tab wechselt ohne Umschaltliste (IntelliJ zeigt eine; 06).
 - Schreibt ein anderes Programm genau zwischen der Stand-Prüfung und dem Schreiben, geht dessen Änderung verloren (07).
