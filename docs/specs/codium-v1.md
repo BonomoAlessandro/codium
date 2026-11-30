@@ -472,6 +472,7 @@ Die Beschriftungen der Oberfläche sind englisch. Wo diese Spezifikation Menüs 
   - **Protokoll der Sprachserver** (Ticket 30): Jede Verbindung hebt die letzten 64 KB dessen auf, was ihr Server auf stderr schreibt. Endet ein Server unerwartet, schreibt der Sprach-Dienst Zeitpunkt, Projekt, Server, Art (`kind`), Programm, Exit-Code bzw. Signal, wie es weitergeht, und das aufgehobene stderr nach `logs\language-servers.log` im Datenordner (im Testmodus im Datenordner des Tests). Würde ein Eintrag das Protokoll über 1 MB bringen, wird es zu `language-servers.old.log`, und ein neues beginnt; „Show Log“ zeigt erst das ersetzte, dann das aktuelle. Ein normales Beenden durch Codium kommt nicht ins Protokoll. Beim Beenden von Codium wartet der Kern bis 2 s auf Einträge, die noch geschrieben werden.
   - Beim Abbau des Projekt-Kerns beendet der Dienst alle Server samt Kindprozessen.
 - **Dokumente:** Jeder Server bekommt nur die Dokumente seiner Sprachen (TypeScript/JavaScript: `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`; Java: `.java`). Das gilt beim Öffnen einer Datei, für Dateien, die der Dienst für eine Anfrage selbst öffnet, und für die offenen Dokumente, die ein Server bei seinem Start und nach jedem Neustart gemeldet bekommt. Dateiänderungen meldet der Dienst dagegen allen Servern. Seit Ticket 36: Vorher bekam ein startender Server alle offenen Dokumente, und der native TypeScript-Server stürzte an einer offenen Java-Datei ab, nach jedem Neustart wieder.
+- **Typpakete über npm (ATA):** Bei JavaScript ohne eigene Typangaben (Projekte ohne tsconfig.json, mit jsconfig.json oder ohne Konfiguration) lädt der TypeScript-Server die passenden Typpakete (`@types/…`) im Hintergrund über npm, mit den npm-Einstellungen des Rechners, in den gemeinsamen Ordner `%LOCALAPPDATA%\Microsoft\TypeScript\<Version>`. Entscheid des Nutzers (2026-11-30): **In der App bleibt das eingeschaltet** wie in VS Code, **in allen Testläufen ist es aus**. Abgeschaltet wird mit den offiziellen Einstellungen der Server, an einer Stelle für alle Testläufe (`testModeCoreOptions`: im Testmodus der App und für jeden Kern des Testgerüsts): Der native Server bekommt auf `workspace/configuration` im Abschnitt `js/ts` `tsserver.automaticTypeAcquisition.enabled: false` (dazu die ältere Form `typescript.disableAutomaticTypeAcquisition`), typescript-language-server `disableAutomaticTypingAcquisition` in `initializationOptions`. Seit Ticket 40.
 - **Laufzeiten:**
   - jdtls braucht seit Oktober 2026 mindestens **Java 25**. Codium startet es mit dem neuesten erkannten JDK ab 25, unabhängig von JAVA_HOME; in den Einstellungen lässt sich ein anderes JDK ab 25 wählen.
   - Der TypeScript-Server läuft als native Programmdatei (TypeScript 7) bzw. mit der Node-Laufzeit von Electron (typescript-language-server); ein installiertes Node.js ist nicht nötig.
@@ -684,6 +685,7 @@ Für Teststelle 2 und jede automatische Prüfung der echten App gibt es einen Te
   - Fenster öffnen ausserhalb des Bildschirms, nicht aktivierbar (Windows bringt sie nie in den Vordergrund) und ohne Taskleisten-Eintrag, und speichern ihre Lage nicht.
   - „Nach vorne holen“, „Im Explorer zeigen“, das Öffnen externer Programme und die echte Zwischenablage werden nicht ausgeführt, sondern aufgezeichnet. Der Test kann die Aufzeichnung abfragen.
   - Der Papierkorb ist ein Ordner im Test-Datenordner.
+  - Die TypeScript-Server laden keine Typpakete über npm (Ticket 40). Dasselbe gilt für jeden Kern der Teststelle 1.
 - Eine zweite Variable ersetzt die Wurzel des Datenordners (eigene Daten, eigene Einzelinstanz-Sperre).
 - Eine dritte beantwortet jede Ordnerauswahl mit einem vorgegebenen Ordner; ohne sie gilt die Auswahl als abgebrochen.
 - Eine vierte lässt den Port „System“ melden, dass Git fehlt.
@@ -739,12 +741,14 @@ Für Teststelle 2 und jede automatische Prüfung der echten App gibt es einen Te
     - nichts vor `initialized`, auch nach einem Neustart (Ticket 27)
     - Protokoll der Sprachserver, Aufgeben nach vier Abstürzen, „Restart“ (Ticket 30)
     - jeder Server nur mit Dokumenten seiner Sprachen, beim Start, nach Absturz und nach „Restart“ (Ticket 36)
+    - Typ-Erwerb über npm nur im Testmodus abgeschaltet; ohne den Testschalter bekommt der TypeScript-Server dieselben Angaben wie vorher (Ticket 40)
 - **Langsamer Testlauf** (eigener Befehl, getrennt vom schnellen):
   - **TypeScript** an kleinen Beispielprojekten, je eines mit TypeScript 7, mit TypeScript 6 und ohne eigenes TypeScript:
     - Definition über Dateigrenzen, Verwendungen, Implementierungen, Hover, Fehler vor dem Speichern, Vervollständigung, semantische Token, Symbolsuche
     - Ziel in einer Typdefinition unter node_modules
     - Neustart nach Absturz, Beenden beim Abbau
     - ohne eigenes TypeScript: offene Java-Datei beim Start des Servers, auch nach „Restart“ und Absturz (Ticket 36)
+    - JavaScript ohne Konfiguration mit einer Bibliothek ohne Typen, bei allen drei Servern: kein npm-Aufruf, kein Zwischenspeicher der Typen (Ticket 40; Zwischenspeicher und npm dafür im Temp-Ordner)
   - **Java** an kleinen Beispielprojekten mit Maven, mit Lombok und mit Gradle-Wrapper (ein älterer Gradle 8):
     - Definition, Verwendungen, Implementierungen, Hover, Fehler, Vervollständigung, semantische Token, Symbolsuche
     - Sprung in eine JDK-Klasse mit Quelltext
@@ -763,7 +767,7 @@ Für Teststelle 2 und jede automatische Prüfung der echten App gibt es einen Te
 ### Teststelle 2: die ganze App in Electron (Playwright)
 
 - Die gebaute App (gebündelt, mit dem Electron aus den Entwicklungsabhängigkeiten, nicht das gepackte Installationspaket) wird mit Playwright im Testmodus gestartet. Gesteuert wird sie über die Entwicklerwerkzeuge der App (Klicks, Tastatur und Mausrad über das Chrome DevTools Protocol), gegen ein Temp-Projekt mit Temp-Repository und Bare-Remote.
-- Für die gestartete App gelten dieselben Abschirmungen wie in Teststelle 1 (Git-Konfiguration, Datenordner).
+- Für die gestartete App gelten dieselben Abschirmungen wie in Teststelle 1 (Git-Konfiguration, Datenordner, kein Typ-Erwerb über npm). Ein Test belegt an JavaScript ohne Konfiguration, dass die App im Testmodus keine Typpakete lädt (Ticket 40).
 - **Weitere Regeln:**
   - keine echten Maus- oder Tastatureingaben, kein Holen von Fenstern in den Vordergrund, keine Änderung von Systemeinstellungen
   - zufällige hohe Debug-Ports, nie 9222 oder 9333

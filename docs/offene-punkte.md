@@ -15,10 +15,7 @@ erklären die Hintergründe.
 3. **Symbol und Signatur des Installers** (Ticket 22): Erledigt. Das eigene Symbol tragen Installer und Deinstallierer
    seit Ticket 24; dass der Installer nicht signiert ist, steht unter „Bekannte Grenzen“.
 4. **TypeScript fremder Projekte** (Ticket 12): Entschieden am 2026-11-30: so lassen; steht unter „Bekannte Grenzen“.
-5. **Gemeinsamer Typ-Zwischenspeicher** (Ticket 30): Entschieden am 2026-11-30: In der App bleibt das automatische
-   Laden von Typpaketen (ATA) eingeschaltet wie in VS Code, in allen Testläufen ist es aus. Umsetzung in
-   [Ticket 40](tickets/40-typpakete-in-tests-abschalten.md).
-6. **minimatch in electron-builder** (nur Werkzeug für den Installer, nicht in der App; Ticket 39): `npm audit` meldet
+5. **minimatch in electron-builder** (nur Werkzeug für den Installer, nicht in der App; Ticket 39): `npm audit` meldet
    am 2026-11-30 noch 6 Meldungen mittlerer Stufe, alle aus einer Lücke in minimatch 7.0.0 bis 11.0.0 (Rechenlast mit
    bösartigen Suchmustern, GHSA-g3hv-75wg-m249). Betroffen sind minimatch 9.0.9 (über `@electron/universal` 2.0.3, fest
    verlangt) und 10.2.6 (über `app-builder-lib`, verlangt `^10.2.5`), beide in electron-builder 26.18.0; die Muster
@@ -64,6 +61,9 @@ erklären die Hintergründe.
   Datei unbekannter Art als Quelldatei laden soll, statt sie abzulehnen; behoben ist das laut Ticket 30 erst im
   Quelltext nach 7.0.2. Codium meldet ihm seit Ticket 36 nur Dokumente seiner Sprachen, auch beim Start und nach
   Neustarts; eine neuere Version würde das Risiko ganz beseitigen (36).
+- Bei JavaScript ohne eigene Typangaben lädt der TypeScript-Server in der App Typpakete über npm (ATA), wie in VS Code:
+  mit den npm-Einstellungen des Rechners in den Ordner `%LOCALAPPDATA%\Microsoft\TypeScript`, den auch andere Editoren
+  nutzen. In allen Testläufen ist das aus (Entscheid des Nutzers 2026-11-30; 40).
 - Vervollständigung ohne Herkunftsmodul (`labelDetails`); Ctrl + N findet Type-Aliase mit TypeScript 6 nicht (13).
 - Zu Zeile (Ctrl + G) über wenige Zeilen erzeugt keinen Eintrag im Zurück/Vor-Verlauf (erst ab Dateiwechsel oder mehr
   als 10 Zeilen; 13).
