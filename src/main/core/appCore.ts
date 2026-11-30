@@ -118,6 +118,8 @@ export interface AppCoreOptions {
   languageClock?: () => number;
   /** Statt jdtls dieses Programm, etwa ein nachgemachter Sprachserver (Tests, Ticket 36). */
   javaServerForTests?: LanguageServiceOptions['javaServerForTests'];
+  /** Kein Typ-Erwerb über npm (ATA) in den TypeScript-Servern (Tests, Ticket 40; siehe `testModeCoreOptions`). */
+  disableTypeAcquisitionForTests?: boolean;
   /** Mitgeliefertes jdtls und Lombok (Ticket 14); ohne Angabe gibt es keinen Java-Server. */
   java?: BundledJava;
   /** Eigene Maven-Einstellungen für jdtls (Tests: Maven Central und ein lokales Repository im Test-Zwischenspeicher). */
@@ -888,6 +890,7 @@ export class AppCore {
         serverLog: this.serverLog,
         ...(this.options.languageClock ? { now: this.options.languageClock } : {}),
         ...(this.options.javaServerForTests ? { javaServerForTests: this.options.javaServerForTests } : {}),
+        ...(this.options.disableTypeAcquisitionForTests ? { disableTypeAcquisitionForTests: true } : {}),
         ...(this.options.java
           ? {
               java: {

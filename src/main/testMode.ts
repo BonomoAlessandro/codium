@@ -8,6 +8,8 @@
 // - CODIUM_TEST_NO_GIT=1: Codium tut so, als fehle Git.
 // - CODIUM_TEST_GUARD_PIPE: benannte Pipe des Testprozesses (Wächter, testGuard.ts); schliesst sie sich, beendet sich
 //   Codium samt Kindprozessen. Wirkt nur zusammen mit CODIUM_TEST_HIDDEN=1.
+//
+// Was der Testmodus am App-Kern abschaltet, steht in `testModeCoreOptions` (Ticket 40).
 
 export interface TestMode {
   hidden: boolean;
@@ -25,6 +27,18 @@ export function readTestMode(env: NodeJS.ProcessEnv): TestMode {
     noGit: env.CODIUM_TEST_NO_GIT === '1',
     guardPipe: env.CODIUM_TEST_GUARD_PIPE || undefined,
   };
+}
+
+/**
+ * Was Tests am App-Kern abschalten, an einer Stelle für alle Testläufe (Ticket 40): Der Hauptprozess übernimmt es im
+ * Testmodus (`CODIUM_TEST_HIDDEN=1`; Oberflächentests, Wächter, gepacktes Paket), das Testgerüst für jeden Kern der
+ * Teststelle 1 (`test/support/core.ts`). Ausserhalb des Testmodus nichts.
+ * - Typ-Erwerb über npm (ATA): Die TypeScript-Server laden keine Typpakete in den gemeinsamen Ordner
+ *   `%LOCALAPPDATA%\Microsoft\TypeScript`, den auch andere Editoren und das installierte Codium nutzen. In der App bleibt
+ *   er an wie in VS Code (Entscheid des Nutzers 2026-11-30).
+ */
+export function testModeCoreOptions(testMode: Pick<TestMode, 'hidden'>): { disableTypeAcquisitionForTests?: true } {
+  return testMode.hidden ? { disableTypeAcquisitionForTests: true } : {};
 }
 
 /** Ein aufgezeichnetes Ereignis des Testmodus. */

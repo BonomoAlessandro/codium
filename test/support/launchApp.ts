@@ -139,9 +139,11 @@ export interface LaunchedApp {
  */
 export function codiumTestEnv(options: LaunchOptions): Record<string, string> {
   const env: Record<string, string> = {};
+  // Eine Variable aus `options.env` ersetzt die gleichnamige in jeder Schreibweise (Windows unterscheidet nicht).
+  const overridden = new Set(Object.keys(options.env ?? {}).map((k) => k.toLowerCase()));
   for (const [key, value] of Object.entries(shieldedGitEnv(path.join(options.dataRoot, 'gitconfig-global')))) {
     // Nichts aus einer laufenden Codium-Instanz erben (etwa wenn der Testlauf selbst in Codium läuft).
-    if (value !== undefined && !/^CODIUM_/i.test(key) && key !== 'ELECTRON_RUN_AS_NODE') env[key] = value;
+    if (value !== undefined && !/^CODIUM_/i.test(key) && key !== 'ELECTRON_RUN_AS_NODE' && !overridden.has(key.toLowerCase())) env[key] = value;
   }
   Object.assign(env, { CODIUM_TEST_HIDDEN: '1', CODIUM_TEST_DATA_DIR: options.dataRoot }, options.env);
   assertTestModeEnv(env);

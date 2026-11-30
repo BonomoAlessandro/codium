@@ -14,6 +14,10 @@
 // und zum Schluss eine Zeile wie bei einer Go-Panic. Ohne die Datei beantwortet er `textDocument/definition` mit einem
 // Ziel am Anfang des Dokuments. Mit FAKE_LSP_HOLD_STDERR_MS hält ein Hilfsprozess stderr nach dem Absturz so lange offen
 // (wie ein Kindprozess eines echten Servers); Codium sieht dann das Ende des Servers vor dem Ende von stderr.
+//
+// Einstellungen (Ticket 40): Mit FAKE_LSP_ASK_CONFIGURATION=1 schreibt der Server die `initializationOptions` von
+// `initialize` mit und fragt nach `initialized` wie der native TypeScript-Server über `workspace/configuration` die
+// Abschnitte `js/ts`, `typescript`, `javascript` und `editor` ab; die Antwort schreibt er ebenfalls mit.
 // Node startet die Datei direkt (siehe processes.ts).
 
 import { spawn } from 'node:child_process';
@@ -27,6 +31,11 @@ const crashOn = process.env.FAKE_LSP_CRASH_ON ?? 'textDocument/didOpen';
 const exitCode = Number(process.env.FAKE_LSP_EXIT_CODE ?? '2');
 const stderrLines = Number(process.env.FAKE_LSP_STDERR_LINES ?? '3');
 const holdStderrMs = Number(process.env.FAKE_LSP_HOLD_STDERR_MS ?? '0');
+const askConfiguration = process.env.FAKE_LSP_ASK_CONFIGURATION === '1';
+/** Kennung der eigenen Anfrage `workspace/configuration`. */
+const CONFIGURATION_REQUEST = 'fake-configuration';
+/** Die Abschnitte, die der native TypeScript-Server abfragt (typescript-go, `lsp/server.go`, `RequestConfiguration`). */
+const CONFIGURATION_SECTIONS = ['js/ts', 'typescript', 'javascript', 'editor'];
 const NL = String.fromCharCode(10);
 const HEADER_END = String.fromCharCode(13, 10, 13, 10);
 
@@ -54,8 +63,16 @@ function crash(method: string): void {
 
 let initialized = false;
 
-function handle(message: { id?: number; method?: string; params?: { changes?: Array<{ uri: string }>; textDocument?: { uri: string } } }): void {
-  if (message.method === undefined) return;
+function handle(message: {
+  id?: number | string;
+  method?: string;
+  params?: { changes?: Array<{ uri: string }>; textDocument?: { uri: string }; initializationOptions?: unknown };
+  result?: unknown;
+}): void {
+  if (message.method === undefined) {
+    if (message.id === CONFIGURATION_REQUEST) note(`configuration ${JSON.stringify(message.result)}`);
+    return;
+  }
   // Bei Dateiänderungen auch die Dateinamen, in der gemeldeten Reihenfolge; bei `didOpen` der Name des Dokuments
   // (Ticket 36: welcher Server welche Dokumente bekommt).
   const names =
@@ -66,11 +83,15 @@ function handle(message: { id?: number; method?: string; params?: { changes?: Ar
         : '';
   note(names ? `${message.method} ${names}` : message.method);
   if (message.method === 'initialize') {
+    if (askConfiguration) note(`initializationOptions ${JSON.stringify(message.params?.initializationOptions ?? null)}`);
     setTimeout(() => send({ id: message.id, result: { capabilities: { textDocumentSync: 1, definitionProvider: true, diagnosticProvider: { interFileDependencies: true, workspaceDiagnostics: false } } } }), initDelay);
     return;
   }
   if (message.method === 'initialized') {
     initialized = true;
+    if (askConfiguration) {
+      send({ id: CONFIGURATION_REQUEST, method: 'workspace/configuration', params: { items: CONFIGURATION_SECTIONS.map((section) => ({ section })) } });
+    }
     return;
   }
   if (!initialized && message.method !== 'exit' && message.method !== 'shutdown') {

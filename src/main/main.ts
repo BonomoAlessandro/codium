@@ -17,7 +17,7 @@ import { javaTools } from './javaToolsPaths';
 import { NodeSystem } from './system/nodeSystem';
 import { killDescendants } from './core/processTree';
 import { watchTestGuard } from './testGuard';
-import { readTestMode, TEST_HOOKS_GLOBAL, TEST_RECORDER_GLOBAL, TestRecorder, type TestHooks } from './testMode';
+import { readTestMode, TEST_HOOKS_GLOBAL, TEST_RECORDER_GLOBAL, testModeCoreOptions, TestRecorder, type TestHooks } from './testMode';
 
 // Testmodus für automatische Prüfungen (siehe testMode.ts). Gilt auch für die gebaute App. Den Handler für nicht
 // abgefangene Ausnahmen im Testmodus meldet schon earlyStart.ts an.
@@ -107,6 +107,8 @@ async function startCore(): Promise<void> {
     ...(javaToolsFor() ? { java: javaToolsFor()! } : {}),
     // Im Testmodus eigene Maven-Einstellungen (Maven Central, lokales Repository im Test-Zwischenspeicher).
     ...(testMode.hidden && process.env.CODIUM_TEST_MAVEN_SETTINGS ? { mavenUserSettings: process.env.CODIUM_TEST_MAVEN_SETTINGS } : {}),
+    // Was der Testmodus am Kern abschaltet, etwa den Typ-Erwerb über npm (Ticket 40); ausserhalb des Testmodus nichts.
+    ...testModeCoreOptions(testMode),
     // Das README liegt im Paket neben dem App-Archiv (`extraResources`), unpaketiert im Projekt.
     readmePath: app.isPackaged ? path.join(process.resourcesPath, 'README.md') : path.join(app.getAppPath(), 'README.md'),
     ports: {

@@ -5,6 +5,7 @@ import { ripgrepPath } from '../../src/main/ripgrepPath';
 import { AppCore, type AppCoreOptions } from '../../src/main/core/appCore';
 import type { BundledJava } from '../../src/main/core/language/javaServer';
 import type { BundledTypeScript } from '../../src/main/core/language/typescriptServer';
+import { testModeCoreOptions } from '../../src/main/testMode';
 import { createFakePorts, FakeEventSink, type FakePorts, type FakeSystemOptions } from './fakePorts';
 import { shieldedGitEnv } from './git';
 import { beforeTempDirRemoval } from './tempDir';
@@ -43,6 +44,11 @@ export interface TestCoreOptions {
   languageClock?: () => number;
   /** Statt jdtls dieses Programm, etwa der nachgemachte Sprachserver (Ticket 36). */
   javaServerForTests?: AppCoreOptions['javaServerForTests'];
+  /**
+   * Typ-Erwerb über npm (ATA) an wie in der App, nur für Tests dieses Unterschieds. Ohne Angabe schaltet das Gerüst ab,
+   * was der Testmodus abschaltet (`testModeCoreOptions`, Ticket 40).
+   */
+  typeAcquisition?: boolean;
   /** jdtls und Lombok (nur im langsamen Lauf). */
   java?: BundledJava;
   mavenUserSettings?: string;
@@ -71,6 +77,8 @@ export function createTestCore(dataDir: string, options: TestCoreOptions = {}): 
     ...(options.typescript ? { typescript: options.typescript } : {}),
     ...(options.languageClock ? { languageClock: options.languageClock } : {}),
     ...(options.javaServerForTests ? { javaServerForTests: options.javaServerForTests } : {}),
+    // Wie die App im Testmodus: an dieser Stelle für alle Kerne der Teststelle 1 (Ticket 40).
+    ...(options.typeAcquisition ? {} : testModeCoreOptions({ hidden: true })),
     ...(options.java ? { java: options.java } : {}),
     ...(options.mavenUserSettings ? { mavenUserSettings: options.mavenUserSettings } : {}),
     ...(options.dbConnectTimeoutMs ? { dbConnectTimeoutMs: options.dbConnectTimeoutMs } : {}),

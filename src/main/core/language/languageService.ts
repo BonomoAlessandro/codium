@@ -6,6 +6,7 @@
 //   tsconfig.json, jsconfig.json, package.json; Java: Maven- oder Gradle-Baudatei), sonst mit dem ersten passenden
 //   Dokument. Java startet nur mit einem JDK ab 25; ohne gibt es keinen Java-Server (kein Absturz).
 // - Jeder Server bekommt nur die Dokumente seiner Sprachen, auch beim Start und nach einem Neustart (Ticket 36).
+// - Die TypeScript-Server laden Typpakete über npm (ATA) wie in VS Code; in Tests ist das aus (Ticket 40).
 // - Stürzt er ab, startet er neu, höchstens dreimal in drei Minuten; danach erscheint ein Fehlerhinweis mit den Knöpfen
 //   „Show Log“ und „Restart“. Jedes unerwartete Ende kommt mit Exit-Code und dem Ende von stderr ins Protokoll der
 //   Sprachserver (Ticket 30, `serverLog.ts`).
@@ -34,7 +35,14 @@ import { CommandError } from '../router';
 import { JAVA_MARKERS, isJavaFile, javaLaunch, type BundledJava } from './javaServer';
 import { LspConnection } from './lspConnection';
 import type { LanguageServerLog } from './serverLog';
-import { TYPESCRIPT_MARKERS, typescriptLanguageId, typescriptLaunch, type BundledTypeScript, type TypeScriptLaunch } from './typescriptServer';
+import {
+  TYPESCRIPT_MARKERS,
+  typescriptLanguageId,
+  typescriptLaunch,
+  withoutTypeAcquisition,
+  type BundledTypeScript,
+  type TypeScriptLaunch,
+} from './typescriptServer';
 export type { BundledJava } from './javaServer';
 
 /** Neustarts nach Abstürzen höchstens so oft im Zeitfenster. */
@@ -71,6 +79,12 @@ export interface LanguageServiceOptions {
    * startet unter denselben Bedingungen wie jdtls (`java` angegeben, Ordner von jdtls und ein JDK ab 25 da).
    */
   javaServerForTests?: { command: string; args: string[]; env?: Record<string, string> };
+  /**
+   * Kein Typ-Erwerb über npm (ATA) in den TypeScript-Servern (Tests, Ticket 40): Sonst lädt der Server bei JavaScript
+   * ohne eigene Typangaben `@types/…` über npm in den gemeinsamen Ordner `%LOCALAPPDATA%\Microsoft\TypeScript`. Die App
+   * setzt ihn nur im Testmodus (`testModeCoreOptions`), sonst bleibt ATA an wie in VS Code.
+   */
+  disableTypeAcquisitionForTests?: boolean;
 }
 
 type ServerId = LanguageServerId;
@@ -82,6 +96,8 @@ interface Launch {
   args: string[];
   env: Record<string, string>;
   initializationOptions?: unknown;
+  /** Antworten auf `workspace/configuration` je Abschnitt; ohne Eintrag `{}`. */
+  configuration?: Record<string, unknown>;
 }
 
 interface OpenDocument {
@@ -658,7 +674,11 @@ export class LanguageService {
   }
 
   private launchFor(server: Server): Launch | null {
-    if (server.id === 'typescript') return typescriptLaunch(this.project.path, this.options.typescript!);
+    if (server.id === 'typescript') {
+      const launch = typescriptLaunch(this.project.path, this.options.typescript!);
+      // Nur in Tests: ohne Typ-Erwerb über npm (Ticket 40).
+      return this.options.disableTypeAcquisitionForTests ? withoutTypeAcquisition(launch) : launch;
+    }
     const java = this.options.java!;
     const jdk = this.javaJdk();
     if (!jdk) return null;
@@ -679,14 +699,15 @@ export class LanguageService {
   }
 
   private async start(server: Server): Promise<boolean> {
-    let launch: Launch | null;
+    let found: Launch | null;
     try {
-      launch = this.launchFor(server);
+      found = this.launchFor(server);
     } catch (err) {
       this.options.log(`${server.label}-Sprachserver lässt sich nicht starten: ${(err as Error).message}`);
       return false;
     }
-    if (!launch) return false;
+    if (!found) return false;
+    const launch = found;
     server.launch = launch;
     server.stopping = false;
     server.startNote = null;
@@ -704,7 +725,7 @@ export class LanguageService {
         cwd: this.project.path,
         env: { ...(this.options.env ?? process.env), ...launch.env },
         log: this.options.log,
-        onRequest: (method, params) => this.answer(method, params),
+        onRequest: (method, params) => this.answer(launch, method, params),
         onNotification: (method, params) => this.onNotification(server, method, params),
         onExit: (code, signal) => this.onExit(server, connection, code, signal),
       });
@@ -761,10 +782,12 @@ export class LanguageService {
     }
   }
 
-  private answer(method: string, params: unknown): unknown {
+  private answer(launch: Launch, method: string, params: unknown): unknown {
     if (method === 'workspace/configuration') {
-      const items = (params as { items?: unknown[] } | undefined)?.items ?? [];
-      return items.map(() => ({}));
+      // Je Abschnitt die Antwort aus dem Start (in Tests: Typ-Erwerb aus, siehe `launchFor`), sonst `{}`: Dann nimmt der
+      // Server seine Standards.
+      const items = (params as { items?: Array<{ section?: unknown } | null> } | undefined)?.items ?? [];
+      return items.map((item) => (typeof item?.section === 'string' ? launch.configuration?.[item.section] : undefined) ?? {});
     }
     if (method === 'workspace/workspaceFolders') return [{ uri: uriOf(this.project.path), name: this.project.name }];
     if (method === 'workspace/diagnostic/refresh') this.scheduleAllDiagnostics();

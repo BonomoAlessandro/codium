@@ -28,6 +28,8 @@ export interface TypeScriptLaunch {
   /** Zusätze zur Umgebung. */
   env: Record<string, string>;
   initializationOptions?: unknown;
+  /** Antworten auf `workspace/configuration` je Abschnitt; ohne Eintrag `{}`. */
+  configuration?: Record<string, unknown>;
 }
 
 const PLATFORM_PACKAGE = `@typescript/typescript-${process.platform}-${process.arch}`;
@@ -53,6 +55,36 @@ export function typescriptLaunch(projectPath: string, bundled: BundledTypeScript
     }
   }
   return { kind: 'bundled-native', version: own?.version ?? null, command: bundled.nativeTsc, args: ['--lsp', '--stdio'], env: {} };
+}
+
+/**
+ * Antworten auf `workspace/configuration`, die den Typ-Erwerb über npm (ATA) abschalten. Der native Server fragt nach
+ * `initialized` die Abschnitte `js/ts`, `typescript`, `javascript` und `editor` ab, bevor er ein Projekt lädt
+ * (typescript-go, `lsp/server.go`, `RequestConfiguration`). Massgeblich ist `js/ts` mit
+ * `tsserver.automaticTypeAcquisition.enabled`; `typescript.disableAutomaticTypeAcquisition` ist die ältere Form, die er
+ * nur ohne die neue liest (`lsutil/userpreferences.go`, `IsATADisabled`).
+ */
+export const TYPE_ACQUISITION_OFF_CONFIGURATION: Readonly<Record<string, unknown>> = {
+  'js/ts': { tsserver: { automaticTypeAcquisition: { enabled: false } } },
+  typescript: { disableAutomaticTypeAcquisition: true },
+};
+
+/**
+ * Derselbe Server ohne Typ-Erwerb über npm (ATA), mit den offiziellen Einstellungen der Server (Ticket 40; nur in Tests,
+ * die App lässt ihn an wie VS Code):
+ * - Der native Server bekommt die Antworten aus `TYPE_ACQUISITION_OFF_CONFIGURATION`.
+ * - typescript-language-server bekommt `disableAutomaticTypingAcquisition` in `initializationOptions` und startet tsserver
+ *   mit `--disableAutomaticTypingAcquisition`; tsserver startet dann keinen typingsInstaller. Die Abschnitte oben fragt er
+ *   nicht ab (nur `formattingOptions`), sie ändern bei ihm nichts.
+ */
+export function withoutTypeAcquisition(launch: TypeScriptLaunch): TypeScriptLaunch {
+  const configuration = { ...launch.configuration, ...TYPE_ACQUISITION_OFF_CONFIGURATION };
+  if (launch.kind !== 'project-tsserver') return { ...launch, configuration };
+  return {
+    ...launch,
+    configuration,
+    initializationOptions: { ...(launch.initializationOptions as Record<string, unknown> | undefined), disableAutomaticTypingAcquisition: true },
+  };
 }
 
 /** Das TypeScript im Projekt (`node_modules/typescript` im Projektordner), mit Version. */
