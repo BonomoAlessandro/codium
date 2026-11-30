@@ -7,20 +7,25 @@ erklären die Hintergründe.
 
 ## Zu entscheiden
 
-1. **dompurify** (läuft in der App): Entschieden am 2026-11-30: beheben. Betroffen ist die Kopie, die Monaco 0.57.0
-   mit Version 3.4.15 fest eingebettet mitbringt; die eigene Kopie für die Markdown-Vorschau (3.4.17) ist es nicht.
-   Umsetzung in [Ticket 39](tickets/39-dompurify-in-monaco.md).
-2. **Sehr grosse Werte im Tabelleninhalt** (Ticket 21): Entschieden am 2026-11-30: In der Tabelle steht eine gekürzte
+1. **Sehr grosse Werte im Tabelleninhalt** (Ticket 21): Entschieden am 2026-11-30: In der Tabelle steht eine gekürzte
    Fassung, der vollständige Inhalt ist schnell und einfach zu sehen. Umsetzung in
    [Ticket 37](tickets/37-datenbank-lange-werte-gekuerzt.md).
-3. **Schliessen mit offenen Tabellen-Änderungen** (Ticket 21): Entschieden am 2026-11-30: Es wird nachgefragt.
+2. **Schliessen mit offenen Tabellen-Änderungen** (Ticket 21): Entschieden am 2026-11-30: Es wird nachgefragt.
    Umsetzung in [Ticket 38](tickets/38-datenbank-rueckfrage-beim-schliessen.md).
-4. **Symbol und Signatur des Installers** (Ticket 22): Erledigt. Das eigene Symbol tragen Installer und Deinstallierer
+3. **Symbol und Signatur des Installers** (Ticket 22): Erledigt. Das eigene Symbol tragen Installer und Deinstallierer
    seit Ticket 24; dass der Installer nicht signiert ist, steht unter „Bekannte Grenzen“.
-5. **TypeScript fremder Projekte** (Ticket 12): Entschieden am 2026-11-30: so lassen; steht unter „Bekannte Grenzen“.
-6. **Gemeinsamer Typ-Zwischenspeicher** (Ticket 30): Entschieden am 2026-11-30: In der App bleibt das automatische
+4. **TypeScript fremder Projekte** (Ticket 12): Entschieden am 2026-11-30: so lassen; steht unter „Bekannte Grenzen“.
+5. **Gemeinsamer Typ-Zwischenspeicher** (Ticket 30): Entschieden am 2026-11-30: In der App bleibt das automatische
    Laden von Typpaketen (ATA) eingeschaltet wie in VS Code, in allen Testläufen ist es aus. Umsetzung in
    [Ticket 40](tickets/40-typpakete-in-tests-abschalten.md).
+6. **minimatch in electron-builder** (nur Werkzeug für den Installer, nicht in der App; Ticket 39): `npm audit` meldet
+   am 2026-11-30 noch 6 Meldungen mittlerer Stufe, alle aus einer Lücke in minimatch 7.0.0 bis 11.0.0 (Rechenlast mit
+   bösartigen Suchmustern, GHSA-g3hv-75wg-m249). Betroffen sind minimatch 9.0.9 (über `@electron/universal` 2.0.3, fest
+   verlangt) und 10.2.6 (über `app-builder-lib`, verlangt `^10.2.5`), beide in electron-builder 26.18.0; die Muster
+   stammen aus der eigenen `package.json`. Behoben ist es erst in minimatch 11. Auch das neueste electron-builder 26.x
+   (26.18.1) und die Vorabversion 27 verlangen noch minimatch 10; `npm audit fix --force` würde electron-builder auf
+   25.1.0 zurückstufen (Breaking Change). Vorschlag: so lassen, bis electron-builder minimatch 11 verlangt, und dann
+   heben.
 
 ## Bei der Abnahme besonders prüfen
 

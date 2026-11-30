@@ -98,6 +98,13 @@ Beim ersten `npm start` lädt Electron sein Programm einmalig herunter.
 eine installierte App (`%APPDATA%\Codium`) nicht. Die Einzelinstanz-Sperre hängt am Datenordner: Die
 Entwicklungsversion läuft neben einer installierten Codium, aber nur einmal.
 
+**DOMPurify in Monaco:** Monaco bringt eine eigene, eingebettete Kopie von DOMPurify mit (für Hover-Texte und andere
+Markdown-Inhalte). `build.mjs` lenkt ihren Import beim Bauen auf das Paket `dompurify` von Codium um
+(`scripts/monacoDompurify.mjs`) und bricht ab, wenn in den gebauten Dateien der Oberfläche eine andere DOMPurify-Version
+steckt. Ein `overrides` in `package.json` lässt auch Monacos Paket-Abhängigkeit auf dieses Paket zeigen, damit
+`npm audit` keine alte Kopie meldet. Ob die Umlenkung nach einem Update von Monaco noch greift, zeigen `npm run build`
+und ein Test in `npm test`.
+
 ### Logo und App-Symbol
 
 Die Quelle des Logos liegt als SVG in `assets/logo`: `codium.svg` ist die Hauptfassung, `codium-16.svg` eine

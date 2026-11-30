@@ -647,7 +647,7 @@ Die Beschriftungen der Oberfläche sind englisch. Wo diese Spezifikation Menüs 
   - markdown-it, DOMPurify und Mermaid für die Markdown-Vorschau
 - **jdtls** wird beim Bauen in einer festen Version geholt und anhand einer im Repository hinterlegten Prüfsumme kontrolliert, nicht im Repository abgelegt; ein lokaler Zwischenspeicher vermeidet erneutes Herunterladen. Der Installer wird dadurch etwa 50 MB grösser.
 - **Native und ausführbare Teile** werden ausserhalb des App-Archivs abgelegt, damit sie gestartet werden können: node-pty wie in THub, ripgrep, jdtls, Lombok, die TypeScript-Sprachserver und das README für „Open README“. Das Bauen bleibt ohne erneutes Kompilieren nativer Module, wie im Grundgerüst eingestellt.
-- **Monaco und sein Worker** werden mit esbuild gebündelt und lokal geladen.
+- **Monaco und sein Worker** werden mit esbuild gebündelt und lokal geladen. Monacos eingebettete Kopie von DOMPurify wird dabei auf das eigene Paket `dompurify` umgelenkt; eine Prüfung im Build stellt sicher, dass in der Oberfläche nur diese Version steckt (Ticket 39).
 - **README:** Ein Abschnitt „Voraussetzungen“ mit zwei Teilen.
   - **Zum Benutzen:**
     - Windows 10 oder 11
