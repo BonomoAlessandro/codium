@@ -99,8 +99,9 @@ Andere UI-Tests öffnen keine TypeScript- oder JavaScript-Dateien. `commit.test.
   - Sie schalten ATA im Server selbst ab, für alle drei Arten (`bundled-native`, `project-native`, `project-tsserver`).
   - Ein PATH ohne npm hätte bei TypeScript 6 im Test nicht gegriffen, weil der typingsInstaller das `npm` neben `node.exe` nimmt. Zudem hätte er auch Git, Shells und andere Kindprozesse der Server betroffen.
   - Der native Server bekommt beide Formen, damit auch ein älterer oder neuerer nativer Server eines Projekts eine davon versteht.
-- **Eine Stelle für alle Testläufe:** `testModeCoreOptions` in `src/main/testMode.ts` sagt, was Tests am App-Kern abschalten; heute ist das nur der Testschalter `disableTypeAcquisitionForTests`.
-  - Der Hauptprozess übernimmt es im Testmodus (`CODIUM_TEST_HIDDEN=1`). Damit gilt es für alle Oberflächentests über `launchCodium`, für den Wächter-Test über `guardStarter.ts` und für das gepackte Paket.
+- **Eine Stelle für alle Testläufe:** `testModeCoreOptions` in `src/main/testMode.ts` sagt, was alle Testläufe gemeinsam am App-Kern abschalten; heute ist das nur der Testschalter `disableTypeAcquisitionForTests`. Was nur die App im Testmodus betrifft (jdtls nur mit `CODIUM_TEST_JAVA=1`, eigene Maven-Einstellungen), regelt `main.ts` weiter selbst. *(Präzisiert im Review.)*
+  - Der Hauptprozess übernimmt es im Testmodus (`CODIUM_TEST_HIDDEN=1`). Damit gilt es für alle Oberflächentests über `launchCodium`, für den Wächter-Test über `guardStarter.ts` und für das gepackte Codium, wenn es im Testmodus startet.
+  - Das Prüfskript `scripts/test-packaged.mjs` startet den nativen Server dagegen selbst (`lspProbe`). Es nutzt ein Projekt mit `tsconfig.json` ohne `typeAcquisition`, also gibt es dort kein ATA. *(Ergänzt im Review.)*
   - `createTestCore` übernimmt es für jeden Kern der Teststelle 1, im schnellen und im langsamen Lauf.
   - Der Sprach-Dienst setzt den Schalter an einer Stelle um (`launchFor` → `withoutTypeAcquisition` in `typescriptServer.ts`) und antwortet auf `workspace/configuration` je Abschnitt aus den Angaben des Starts.
   - So muss kein einzelner Test daran denken.
@@ -172,3 +173,61 @@ Andere UI-Tests öffnen keine TypeScript- oder JavaScript-Dateien. `commit.test.
   - keine Prozesse aus dem Checkout, keine `codium-*`-Ordner im Temp-Ordner, keine Meldung der Schlussprüfung;
   - `%LOCALAPPDATA%\Microsoft\TypeScript` unverändert gegenüber der Liste vom Beginn, auch nach dem vollen UI-Lauf mit `editor.test.ts` und `search.test.ts`;
   - kein wackeliger Test rot.
+
+## Review
+
+Ein zweiter Agent hat den Branch gegen Ticket, Spezifikation und Spielregeln geprüft. Er fand keine Fehler, einen Doku-Befund, der behoben werden sollte, und Kleinigkeiten. Dazu verlangte der Koordinator ein zweites Sicherheitsnetz. Eingearbeitet ist alles, verworfen nichts.
+
+- **Anwendungsbereich von ATA zu eng beschrieben** (sollte behoben werden):
+  - Spezifikation, `docs/offene-punkte.md` und der Kommentar an `disableTypeAcquisitionForTests` nannten nur „JavaScript ohne eigene Typangaben“, mit doppelter Klammer.
+  - Laut Befund gilt ATA für jedes implizite Projekt, auch für reine `.ts`-Dateien ohne `tsconfig.json`; so lösten es `editor.test.ts` und `search.test.ts` aus. Dazu kommen `jsconfig.json` (Standard) und `tsconfig.json` mit `typeAcquisition.enable`.
+  - An allen drei Stellen so berichtigt.
+- **„Was der Testmodus abschaltet“ zu weit:**
+  - jdtls nur mit `CODIUM_TEST_JAVA=1` und die eigenen Maven-Einstellungen regelt `main.ts` selbst. `testModeCoreOptions` heisst jetzt in `testMode.ts` und oben unter „Entscheidungen“ „was alle Testläufe gemeinsam abschalten“.
+  - „Gepacktes Paket“ heisst jetzt: das gepackte Codium, wenn es im Testmodus startet.
+  - `scripts/test-packaged.mjs` startet den nativen Server selbst (`lspProbe`), mit `tsconfig.json` ohne `typeAcquisition`, also ohne ATA. Ergänzt unter „Entscheidungen“.
+- **npm-Einstellungen aus `npm run`:**
+  - Die Testhilfe versprach „ohne die npm-Einstellungen des Rechners“. Unter `npm test` und `npm run test:*` gibt npm aber abweichende Einstellungen als `npm_config_*` an die Kindprozesse weiter.
+  - `typeAcquisitionProbe` liefert jetzt `envFrom(base)`: Das entfernt alle geerbten `npm_config_*` in jeder Schreibweise und setzt dann die eigenen.
+  - Für die App im Testmodus gibt es in `launchCodium` die Option `dropInherited`; der Oberflächentest übergibt `/^npm_config_/i`.
+- **Gegenprobe bei Updates:** In der Spezifikation („Sprachverständnis“, Typpakete über npm) und im Kopf von `test/slow/typeAcquisition.test.ts` steht jetzt: Bei jedem Update von TypeScript (auch dem TypeScript 6 der Tests) oder typescript-language-server ist die Gegenprobe zu wiederholen. Ohne den Schalter und mit LOCALAPPDATA im Temp-Ordner muss der Test rot werden. Sonst könnte der Nachweis leer werden, ohne dass es jemand merkt, etwa wenn eine neue Version den Typ-Erwerb später oder an einem anderen Ort beginnt.
+- **Nur eigene Einträge:** `answer` liest die Antwort auf `workspace/configuration` mit `Object.hasOwn`, also nichts aus dem Prototyp wie `constructor`.
+- **Konstante nicht mehr exportiert:** `TYPE_ACQUISITION_OFF_CONFIGURATION` wird nur in `typescriptServer.ts` benutzt.
+- **Temp-Ordner geprüft:** `typeAcquisitionProbe` wirft, wenn ihr Ordner oder der Datenordner nicht im Temp-Ordner liegt (wie `assertTestModeEnv`).
+- **Zweites Netz** (vom Koordinator verlangt):
+  - **Warum:** Versagte der Schalter nach einem Update, etwa wegen eines umbenannten Schlüssels, schrieben die Tests wieder in den echten gemeinsamen Ordner.
+  - **Was:** `withoutTypeAcquisition` legt jetzt zusätzlich `LOCALAPPDATA` der TypeScript-Server auf `<Datenordner>\test-local-app-data` (`TEST_LOCAL_APP_DATA`). Den Datenordner gibt der App-Kern mit; im Testmodus und im Testgerüst liegt er im Temp-Ordner. Der Sprach-Dienst setzt die Umgebung so, dass ein Zusatz die gleichnamige Variable in jeder Schreibweise ersetzt.
+  - **Stört es etwas?** Beide Server lesen LOCALAPPDATA nur für den Zwischenspeicher der Typen:
+    - In `tsc.exe` steht `LocalAppData` nur in Gos `os.UserCacheDir`; im gelesenen Quelltext ruft das nur `GetGlobalTypingsCacheLocation` auf (`vfs/osvfs/os.go`).
+    - In TypeScript 6 liest nur `getGlobalTypingsCacheLocation` in `_tsserver.js` die Variable, in typescript-language-server keine Stelle.
+    - Die vollen Läufe unten sind grün, auch der Wächter-Test. Er startet typescript-language-server mit Electron als Node.
+  - **Prüfung am richtigen Ort:** Die Nachweistests prüfen beide Orte, an denen der Zwischenspeicher entstehen kann: den Ordner des Netzes und das LOCALAPPDATA des Tests. npm-Aufrufe und Zwischenspeicher stehen in einer Aussage, sodass die Meldung den Ort nennt.
+  - Der schnelle Test prüft am nachgemachten Server, dass LOCALAPPDATA im Test auf den Ordner im Datenordner zeigt und wie in der App auf das des Rechners. Dafür schreibt `fakeLspServer.ts` sein LOCALAPPDATA mit.
+- **Java-Server:** Ein schneller Test prüft, dass der Java-Server (nachgemacht, `FAKE_LSP_ASK_CONFIGURATION=1`) im Testmodus weiter `{}` auf alle Abschnitte bekommt, ebenso das LOCALAPPDATA des Rechners.
+- **Ungenutzter Import:** `shieldedGitEnv` in `test/support/core.ts` war ungenutzt und ist entfernt.
+
+**Gegenproben nach dem Review**, wieder nur mit LOCALAPPDATA im Temp-Ordner; Dateien vorher als Kopie gesichert und danach daraus zurückgeholt:
+
+| Gegenprobe | schneller Test | langsamer Test (alle drei Server) | Oberflächentest |
+|---|---|---|---|
+| A: Einstellungen aus, zweites Netz an | – | rot. Typ-Erwerb echt, Zwischenspeicher im **Test-Datenordner** (`types-registry`, `@types/jquery`; bei TypeScript 6 auch `@types/react`) | rot, Zwischenspeicher im Test-Datenordner, sechs npm-Aufrufe |
+| B: Schalter im Sprach-Dienst wirkungslos (Einstellungen und Netz aus) | rot („in Tests“) | rot, Zwischenspeicher im **LOCALAPPDATA des Tests** | – |
+| B': Übernahme in `main.ts` aus | – | – | rot, Zwischenspeicher im LOCALAPPDATA des Tests |
+| nur das Netz aus | rot (Einheitstest des nativen Starts und LOCALAPPDATA in „in Tests“) | – | – |
+
+Danach waren alle grün. Die Tests sehen den Typ-Erwerb also an beiden Orten, und das Netz greift bei tsgo wie bei tsserver: Den typingsInstaller startet tsserver mit derselben Umgebung.
+
+**Testläufe nach dem Review** (2026-11-30, nacheinander und allein im Checkout; die langen Läufe schrieben in eine Logdatei, auf ihr Ende wurde aktiv gewartet):
+
+| Lauf | Ergebnis | Dauer |
+|---|---|---|
+| `npm run typecheck` | grün | 1 s |
+| `npm test` | 594 von 594 grün (64 Dateien) | 74 s |
+| `npm run test:slow` | 44 von 44 grün (10 Dateien), nichts übersprungen | 172 s |
+| `npm run test:ui`, erster Lauf (12:43 bis 12:53) | 111 von 112: rot „zeigt ohne Repository kein Branch-Menü und „Not a Git repository““ (`git.test.ts`), Zeitlimit 90 s ohne einzelnen hängenden Schritt | 600 s mit Bau |
+| `test/ui/git.test.ts` einzeln, dreimal | je 2 von 2 grün | 26 s, 5 s, 5 s |
+| `npm run test:ui`, zweiter Lauf (12:55 bis 13:04) | 112 von 112 grün (31 Dateien) | 538 s mit Bau |
+
+- **Der rote Test** öffnet ein leeres Projekt ohne TypeScript- oder JavaScript-Dateien. Es startet kein TypeScript-Server, die Änderungen dieses Tickets berühren ihn nicht. Das Bild (Zeitlimit ohne Meldung eines Schritts) gleicht den hängenden UI-Tests unter „Wackelige Tests“ in `docs/offene-punkte.md`; dieser Test steht dort noch nicht.
+- **Standby:** keiner während der Läufe. Das letzte Kernel-Power-Ereignis (507) kam um 12:31:18, vor dem ersten Lauf (12:38), danach keines mehr bis zum Ende (13:04).
+- **Danach:** keine Prozesse aus dem Checkout, keine `codium-*`-Ordner im Temp-Ordner, keine Meldung der Schlussprüfung. `%LOCALAPPDATA%\Microsoft\TypeScript` blieb unverändert gegenüber der Liste vom Beginn des Tickets, auch nach allen Gegenproben.
