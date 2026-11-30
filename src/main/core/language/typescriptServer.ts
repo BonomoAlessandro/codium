@@ -64,10 +64,16 @@ export function typescriptLaunch(projectPath: string, bundled: BundledTypeScript
  * `tsserver.automaticTypeAcquisition.enabled`; `typescript.disableAutomaticTypeAcquisition` ist die ältere Form, die er
  * nur ohne die neue liest (`lsutil/userpreferences.go`, `IsATADisabled`).
  */
-export const TYPE_ACQUISITION_OFF_CONFIGURATION: Readonly<Record<string, unknown>> = {
+const TYPE_ACQUISITION_OFF_CONFIGURATION: Readonly<Record<string, unknown>> = {
   'js/ts': { tsserver: { automaticTypeAcquisition: { enabled: false } } },
   typescript: { disableAutomaticTypeAcquisition: true },
 };
+
+/**
+ * Ordner im Datenordner von Codium, auf den Tests `LOCALAPPDATA` der TypeScript-Server legen (Ticket 40, zweites Netz;
+ * siehe `withoutTypeAcquisition`).
+ */
+export const TEST_LOCAL_APP_DATA = 'test-local-app-data';
 
 /**
  * Derselbe Server ohne Typ-Erwerb über npm (ATA), mit den offiziellen Einstellungen der Server (Ticket 40; nur in Tests,
@@ -76,12 +82,18 @@ export const TYPE_ACQUISITION_OFF_CONFIGURATION: Readonly<Record<string, unknown
  * - typescript-language-server bekommt `disableAutomaticTypingAcquisition` in `initializationOptions` und startet tsserver
  *   mit `--disableAutomaticTypingAcquisition`; tsserver startet dann keinen typingsInstaller. Die Abschnitte oben fragt er
  *   nicht ab (nur `formattingOptions`), sie ändern bei ihm nichts.
+ * - Zweites Netz: `LOCALAPPDATA` des Servers zeigt auf `localAppData`, einen Ordner der Tests. Versagte das Abschalten
+ *   einmal, etwa weil eine neue Version die Einstellung umbenennt, landete der Zwischenspeicher dort statt im gemeinsamen
+ *   Ordner `%LOCALAPPDATA%\Microsoft\TypeScript`. Beide Server lesen LOCALAPPDATA nur für diesen Zwischenspeicher
+ *   (tsgo über `os.UserCacheDir` in `vfs/osvfs/os.go`, tsserver in `getGlobalTypingsCacheLocation`).
  */
-export function withoutTypeAcquisition(launch: TypeScriptLaunch): TypeScriptLaunch {
+export function withoutTypeAcquisition(launch: TypeScriptLaunch, localAppData: string): TypeScriptLaunch {
   const configuration = { ...launch.configuration, ...TYPE_ACQUISITION_OFF_CONFIGURATION };
-  if (launch.kind !== 'project-tsserver') return { ...launch, configuration };
+  const env = { ...launch.env, LOCALAPPDATA: localAppData };
+  if (launch.kind !== 'project-tsserver') return { ...launch, env, configuration };
   return {
     ...launch,
+    env,
     configuration,
     initializationOptions: { ...(launch.initializationOptions as Record<string, unknown> | undefined), disableAutomaticTypingAcquisition: true },
   };

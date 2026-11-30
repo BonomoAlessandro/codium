@@ -80,11 +80,14 @@ export interface LanguageServiceOptions {
    */
   javaServerForTests?: { command: string; args: string[]; env?: Record<string, string> };
   /**
-   * Kein Typ-Erwerb über npm (ATA) in den TypeScript-Servern (Tests, Ticket 40): Sonst lädt der Server bei JavaScript
-   * ohne eigene Typangaben `@types/…` über npm in den gemeinsamen Ordner `%LOCALAPPDATA%\Microsoft\TypeScript`. Die App
-   * setzt ihn nur im Testmodus (`testModeCoreOptions`), sonst bleibt ATA an wie in VS Code.
+   * Kein Typ-Erwerb über npm (ATA) in den TypeScript-Servern (Tests, Ticket 40). Sonst lädt der Server für Dateien ohne
+   * tsconfig.json (implizite Projekte, auch TypeScript), mit jsconfig.json oder mit tsconfig.json und
+   * `typeAcquisition.enable` die Typpakete (`@types/…`) nicht installierter Bibliotheken über npm in den gemeinsamen
+   * Ordner `%LOCALAPPDATA%\Microsoft\TypeScript`. Dazu zeigt LOCALAPPDATA der Server auf `localAppData` (zweites Netz,
+   * siehe `withoutTypeAcquisition`). Der App-Kern setzt ihn nur, wenn Tests es verlangen (`testModeCoreOptions`); sonst
+   * bleibt ATA an wie in VS Code.
    */
-  disableTypeAcquisitionForTests?: boolean;
+  disableTypeAcquisitionForTests?: { localAppData: string };
 }
 
 type ServerId = LanguageServerId;
@@ -677,7 +680,8 @@ export class LanguageService {
     if (server.id === 'typescript') {
       const launch = typescriptLaunch(this.project.path, this.options.typescript!);
       // Nur in Tests: ohne Typ-Erwerb über npm (Ticket 40).
-      return this.options.disableTypeAcquisitionForTests ? withoutTypeAcquisition(launch) : launch;
+      const tests = this.options.disableTypeAcquisitionForTests;
+      return tests ? withoutTypeAcquisition(launch, tests.localAppData) : launch;
     }
     const java = this.options.java!;
     const jdk = this.javaJdk();
@@ -723,7 +727,7 @@ export class LanguageService {
         command: launch.command,
         args: launch.args,
         cwd: this.project.path,
-        env: { ...(this.options.env ?? process.env), ...launch.env },
+        env: withEnv(this.options.env ?? process.env, launch.env),
         log: this.options.log,
         onRequest: (method, params) => this.answer(launch, method, params),
         onNotification: (method, params) => this.onNotification(server, method, params),
@@ -787,7 +791,11 @@ export class LanguageService {
       // Je Abschnitt die Antwort aus dem Start (in Tests: Typ-Erwerb aus, siehe `launchFor`), sonst `{}`: Dann nimmt der
       // Server seine Standards.
       const items = (params as { items?: Array<{ section?: unknown } | null> } | undefined)?.items ?? [];
-      return items.map((item) => (typeof item?.section === 'string' ? launch.configuration?.[item.section] : undefined) ?? {});
+      return items.map((item) => {
+        const section = item?.section;
+        // Nur eigene Einträge, nichts aus dem Prototyp (etwa `constructor`).
+        return typeof section === 'string' && launch.configuration && Object.hasOwn(launch.configuration, section) ? launch.configuration[section] : {};
+      });
     }
     if (method === 'workspace/workspaceFolders') return [{ uri: uriOf(this.project.path), name: this.project.name }];
     if (method === 'workspace/diagnostic/refresh') this.scheduleAllDiagnostics();
@@ -1105,6 +1113,17 @@ function hoverMarkdown(contents: unknown): string {
 
 function percent(value: number | undefined): number | undefined {
   return typeof value === 'number' ? Math.max(0, Math.min(1, value / 100)) : undefined;
+}
+
+/**
+ * Die Umgebung eines Servers: die Grundumgebung mit den Zusätzen seines Starts. Ein Zusatz ersetzt die gleichnamige
+ * Variable in jeder Schreibweise; Windows unterscheidet sie nicht, und doppelte Einträge wären mehrdeutig (Ticket 40).
+ */
+function withEnv(base: NodeJS.ProcessEnv, extra: Record<string, string>): NodeJS.ProcessEnv {
+  const names = new Set(Object.keys(extra).map((name) => name.toLowerCase()));
+  const env: NodeJS.ProcessEnv = {};
+  for (const [name, value] of Object.entries(base)) if (!names.has(name.toLowerCase())) env[name] = value;
+  return { ...env, ...extra };
 }
 
 function isCount(value: unknown): value is number {

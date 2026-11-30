@@ -16,8 +16,9 @@
 // (wie ein Kindprozess eines echten Servers); Codium sieht dann das Ende des Servers vor dem Ende von stderr.
 //
 // Einstellungen (Ticket 40): Mit FAKE_LSP_ASK_CONFIGURATION=1 schreibt der Server die `initializationOptions` von
-// `initialize` mit und fragt nach `initialized` wie der native TypeScript-Server über `workspace/configuration` die
-// Abschnitte `js/ts`, `typescript`, `javascript` und `editor` ab; die Antwort schreibt er ebenfalls mit.
+// `initialize` und sein LOCALAPPDATA mit und fragt nach `initialized` wie der native TypeScript-Server über
+// `workspace/configuration` die Abschnitte `js/ts`, `typescript`, `javascript` und `editor` ab; die Antwort schreibt er
+// ebenfalls mit.
 // Node startet die Datei direkt (siehe processes.ts).
 
 import { spawn } from 'node:child_process';
@@ -83,7 +84,10 @@ function handle(message: {
         : '';
   note(names ? `${message.method} ${names}` : message.method);
   if (message.method === 'initialize') {
-    if (askConfiguration) note(`initializationOptions ${JSON.stringify(message.params?.initializationOptions ?? null)}`);
+    if (askConfiguration) {
+      note(`initializationOptions ${JSON.stringify(message.params?.initializationOptions ?? null)}`);
+      note(`localAppData ${JSON.stringify(process.env.LOCALAPPDATA ?? null)}`);
+    }
     setTimeout(() => send({ id: message.id, result: { capabilities: { textDocumentSync: 1, definitionProvider: true, diagnosticProvider: { interFileDependencies: true, workspaceDiagnostics: false } } } }), initDelay);
     return;
   }

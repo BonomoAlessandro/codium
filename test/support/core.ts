@@ -7,7 +7,6 @@ import type { BundledJava } from '../../src/main/core/language/javaServer';
 import type { BundledTypeScript } from '../../src/main/core/language/typescriptServer';
 import { testModeCoreOptions } from '../../src/main/testMode';
 import { createFakePorts, FakeEventSink, type FakePorts, type FakeSystemOptions } from './fakePorts';
-import { shieldedGitEnv } from './git';
 import { beforeTempDirRemoval } from './tempDir';
 
 /** Alle Kerne des laufenden Tests; nach dem Test werden sie beendet, bevor ihre Temp-Ordner verschwinden. */

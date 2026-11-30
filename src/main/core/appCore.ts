@@ -33,7 +33,7 @@ import { startClone, type CloneJob } from './clone';
 import { detectShells, shellFor } from './shells';
 import type { BundledJava } from './language/javaServer';
 import type { LanguageServiceOptions } from './language/languageService';
-import type { BundledTypeScript } from './language/typescriptServer';
+import { TEST_LOCAL_APP_DATA, type BundledTypeScript } from './language/typescriptServer';
 import { LanguageServerLog, SERVER_LOG_FILE } from './language/serverLog';
 import { registerEditorCommands } from './editorCommands';
 import { JDTLS_MIN_JAVA, detectJdks, hasJavaMarkers, jdkForLanguageServer, sameJdkPath } from './jdks';
@@ -118,7 +118,10 @@ export interface AppCoreOptions {
   languageClock?: () => number;
   /** Statt jdtls dieses Programm, etwa ein nachgemachter Sprachserver (Tests, Ticket 36). */
   javaServerForTests?: LanguageServiceOptions['javaServerForTests'];
-  /** Kein Typ-Erwerb über npm (ATA) in den TypeScript-Servern (Tests, Ticket 40; siehe `testModeCoreOptions`). */
+  /**
+   * Kein Typ-Erwerb über npm (ATA) in den TypeScript-Servern, dazu LOCALAPPDATA der Server im Datenordner (Tests, Ticket 40;
+   * siehe `testModeCoreOptions`).
+   */
   disableTypeAcquisitionForTests?: boolean;
   /** Mitgeliefertes jdtls und Lombok (Ticket 14); ohne Angabe gibt es keinen Java-Server. */
   java?: BundledJava;
@@ -890,7 +893,9 @@ export class AppCore {
         serverLog: this.serverLog,
         ...(this.options.languageClock ? { now: this.options.languageClock } : {}),
         ...(this.options.javaServerForTests ? { javaServerForTests: this.options.javaServerForTests } : {}),
-        ...(this.options.disableTypeAcquisitionForTests ? { disableTypeAcquisitionForTests: true } : {}),
+        ...(this.options.disableTypeAcquisitionForTests
+          ? { disableTypeAcquisitionForTests: { localAppData: path.join(this.options.dataDir, TEST_LOCAL_APP_DATA) } }
+          : {}),
         ...(this.options.java
           ? {
               java: {

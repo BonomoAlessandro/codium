@@ -9,7 +9,9 @@
 // - CODIUM_TEST_GUARD_PIPE: benannte Pipe des Testprozesses (Wächter, testGuard.ts); schliesst sie sich, beendet sich
 //   Codium samt Kindprozessen. Wirkt nur zusammen mit CODIUM_TEST_HIDDEN=1.
 //
-// Was der Testmodus am App-Kern abschaltet, steht in `testModeCoreOptions` (Ticket 40).
+// Was alle Testläufe gemeinsam am App-Kern abschalten (App im Testmodus und Testgerüst), steht in
+// `testModeCoreOptions` (Ticket 40). Was nur die App im Testmodus betrifft (jdtls nur mit CODIUM_TEST_JAVA=1, eigene
+// Maven-Einstellungen), regelt main.ts selbst.
 
 export interface TestMode {
   hidden: boolean;
@@ -30,12 +32,14 @@ export function readTestMode(env: NodeJS.ProcessEnv): TestMode {
 }
 
 /**
- * Was Tests am App-Kern abschalten, an einer Stelle für alle Testläufe (Ticket 40): Der Hauptprozess übernimmt es im
- * Testmodus (`CODIUM_TEST_HIDDEN=1`; Oberflächentests, Wächter, gepacktes Paket), das Testgerüst für jeden Kern der
- * Teststelle 1 (`test/support/core.ts`). Ausserhalb des Testmodus nichts.
+ * Was alle Testläufe gemeinsam am App-Kern abschalten, an einer Stelle (Ticket 40). Der Hauptprozess übernimmt es im
+ * Testmodus (`CODIUM_TEST_HIDDEN=1`): für die Oberflächentests, den Wächter-Test und das gepackte Codium, wenn es im
+ * Testmodus startet. Das Testgerüst übernimmt es für jeden Kern der Teststelle 1 (`test/support/core.ts`). Ausserhalb
+ * des Testmodus nichts.
  * - Typ-Erwerb über npm (ATA): Die TypeScript-Server laden keine Typpakete in den gemeinsamen Ordner
- *   `%LOCALAPPDATA%\Microsoft\TypeScript`, den auch andere Editoren und das installierte Codium nutzen. In der App bleibt
- *   er an wie in VS Code (Entscheid des Nutzers 2026-11-30).
+ *   `%LOCALAPPDATA%\Microsoft\TypeScript`, den auch andere Editoren und das installierte Codium nutzen. Als zweites Netz
+ *   zeigt ihr LOCALAPPDATA in den Datenordner. In der App bleibt ATA an wie in VS Code (Entscheid des Nutzers
+ *   2026-11-30).
  */
 export function testModeCoreOptions(testMode: Pick<TestMode, 'hidden'>): { disableTypeAcquisitionForTests?: true } {
   return testMode.hidden ? { disableTypeAcquisitionForTests: true } : {};

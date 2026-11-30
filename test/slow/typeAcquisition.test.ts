@@ -6,7 +6,13 @@
 // Öffnen der Datei seinen Zwischenspeicher an und riefe `npm install types-registry@latest`, danach
 // `npm install @types/jquery@latest` auf (Gegenprobe im Ticket). Geprüft für alle drei Server: das mitgelieferte
 // TypeScript 7 (nativ), TypeScript 7 im Projekt (nativ) und TypeScript 6 im Projekt (typescript-language-server mit
-// tsserver). Zwischenspeicher und npm liegen im Temp-Ordner (typeAcquisition.ts), auch falls das Abschalten versagt.
+// tsserver). Geprüft werden beide Orte, an denen der Zwischenspeicher entstehen kann: der Ordner im Datenordner, auf den
+// Codium in Tests LOCALAPPDATA der Server legt (zweites Netz), und das LOCALAPPDATA des Tests; auch npm liegt im
+// Temp-Ordner (typeAcquisition.ts).
+//
+// Bei jedem Update von TypeScript (auch dem TypeScript 6 der Tests) oder typescript-language-server die Gegenprobe
+// wiederholen: Ohne den Schalter muss dieser Test rot sein. Sonst könnte er leer werden, ohne dass es jemand merkt, etwa
+// wenn eine neue Version den Typ-Erwerb später oder an einem anderen Ort beginnt.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -14,7 +20,7 @@ import { describe, expect, it } from 'vitest';
 import { bundledTypeScript } from '../../src/main/typescriptPaths';
 import { createTestCore } from '../support/core';
 import { useTempDirs } from '../support/tempDir';
-import { typeAcquisitionProbe, withEnv } from '../support/typeAcquisition';
+import { typeAcquisitionProbe } from '../support/typeAcquisition';
 
 const WELCOME = 'Welcome to Codium';
 const REPO = path.resolve(__dirname, '..', '..');
@@ -53,8 +59,9 @@ describe('Typ-Erwerb über npm in Tests aus (Ticket 40)', () => {
         fs.mkdirSync(path.join(project, 'node_modules'));
         fs.symlinkSync(path.join(REPO, 'node_modules', variant.typescript), path.join(project, 'node_modules', 'typescript'), 'junction');
       }
-      const probe = typeAcquisitionProbe(path.join(root, 'probe'));
-      const test = createTestCore(path.join(root, 'data'), { typescript: BUNDLED, cleanupTimeoutMs: 10_000, processEnv: withEnv(process.env, probe.env) });
+      const dataDir = path.join(root, 'data');
+      const probe = typeAcquisitionProbe(path.join(root, 'probe'), dataDir);
+      const test = createTestCore(dataDir, { typescript: BUNDLED, cleanupTimeoutMs: 10_000, processEnv: probe.envFrom(process.env) });
       await test.core.start();
       await test.core.router.call({ windowId: test.ports.windows.windowTitled(WELCOME) }, 'app.openProject', { path: project });
       const windowId = test.ports.windows.windowTitled('Plain – Codium');
@@ -71,8 +78,8 @@ describe('Typ-Erwerb über npm in Tests aus (Ticket 40)', () => {
       );
       await new Promise((r) => setTimeout(r, GRACE_MS));
 
-      expect(probe.npmCalls(), 'npm-Aufrufe').toEqual([]);
-      expect(probe.typingsCache(), 'Zwischenspeicher der Typen').toEqual([]);
+      // In einer Aussage, damit eine Meldung beides zeigt: welche npm-Aufrufe und an welchem Ort der Zwischenspeicher.
+      expect({ npmCalls: probe.npmCalls(), typingsCache: probe.typingsCache() }).toEqual({ npmCalls: [], typingsCache: [] });
     });
   }
 });
