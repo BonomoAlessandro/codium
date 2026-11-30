@@ -1,6 +1,6 @@
 # 39 – Monacos eingebaute dompurify-Kopie auf die aktuelle Version heben
 
-Status: `ready-for-agent` · Typ: AFK
+Status: `erledigt` (2026-11-30) · Typ: AFK
 Blockiert durch: –
 User Stories: keine eigene
 Spezifikation: Abhängigkeiten, Build (`build.mjs`)
