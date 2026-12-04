@@ -54,6 +54,7 @@ import type { Notify } from '../Notices';
 import { useAsk, useAskText } from '../popup/Dialogs';
 import { Menu, type MenuEntry } from '../popup/Menu';
 import { baseName, isSameOrInside, parentPath, pathKey, relativeLabel } from './filePaths';
+import { PlainFileIcon } from './FileTypeIcon';
 import { isJavaFileName, treeName, useJavaKinds } from './javaKinds';
 import {
   collapseFolder,
@@ -872,7 +873,8 @@ export function ProjectView({ api, project, notify, onHide, onOpenFile, openedFi
         >
           <div className="file-tree-content" style={{ height: rows.length * TREE_ROW_HEIGHT }}>
             {drawn.map(({ row, index }) => {
-              // Java-Dateien (Ticket 32): Symbol der Art, Name ohne Endung, sobald die Art feststeht.
+              // Java-Dateien (Ticket 32): Symbol der Art, Name ohne Endung, sobald die Art feststeht. Andere Dateien tragen das
+              // Symbol ihres Typs, falls er eines hat (Ticket 35), und behalten ihre Endung.
               const isJava = !row.isDirectory && !row.blockedLink && isJavaFileName(row.name);
               const javaKind = isJava ? javaKinds?.kindOf(row.path) : undefined;
               return (
@@ -911,7 +913,7 @@ export function ProjectView({ api, project, notify, onHide, onOpenFile, openedFi
                     {row.isDirectory && <ChevronRightIcon />}
                   </span>
                   <span className={row.isDirectory ? 'file-tree-icon folder' : 'file-tree-icon'}>
-                    {row.blockedLink ? <LinkIcon /> : row.isDirectory ? <FolderIcon /> : isJava ? <JavaKindIcon kind={javaKind ?? 'java'} /> : <FileIcon />}
+                    {row.blockedLink ? <LinkIcon /> : row.isDirectory ? <FolderIcon /> : isJava ? <JavaKindIcon kind={javaKind ?? 'java'} /> : <PlainFileIcon name={row.name} />}
                   </span>
                   <span className={row.isRoot ? 'file-tree-name root' : 'file-tree-name'}>{isJava ? treeName(row.name, javaKind) : row.name}</span>
                   {row.isRoot && <span className="file-tree-detail">{row.path}</span>}
