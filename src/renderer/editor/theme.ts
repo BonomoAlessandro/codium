@@ -188,32 +188,40 @@ export function semanticRules(): TokenRule[] {
 }
 
 /**
- * Scrollbalken aller Monaco-Editoren (Ticket 28, Variante B wie IntelliJ): rechts eine Greiffläche mit einer schmalen
- * Kapsel, daneben ein eigener Streifen für die Markierungen. Masse in CSS-Pixeln. scrollbars.ts gibt jedem Editor die
- * Optionen dazu (`editorScrollbarOptions`), monaco.ts reicht Masse und Zeiten der Kapsel und des Streifens als
- * CSS-Variablen an app.css weiter; die Farben gehen über Monacos Farbvariablen (`scrollbarSlider.*` in EDITOR_COLORS).
+ * Scrollbalken der ganzen App, an einer Stelle (Ticket 28 für die Monaco-Editoren, Ticket 34 für alle übrigen): eine
+ * Kapsel ohne Spur und ohne Schatten, überall 9 px breit (waagrecht 9 px hoch), in Ruhe wie beim Darüberfahren; beim
+ * Darüberfahren und Ziehen wird sie nur heller. Masse in CSS-Pixeln.
+ *
+ * - Die Monaco-Editoren haben rechts einen Rand aus Greiffläche und eigenem Streifen für die Markierungen und blenden
+ *   die Kapsel aus, solange nicht gescrollt wird (Variante B wie IntelliJ). scrollbars.ts gibt jedem Editor die
+ *   Optionen dazu (`editorScrollbarOptions`).
+ * - Alle übrigen Scrollbalken (Listen, Bäume, Werkzeugfenster, Markdown-Vorschau, Suchfenster, Terminal) bleiben
+ *   sichtbar, solange es etwas zu scrollen gibt.
+ * - Masse, Zeiten und Farben kommen als CSS-Variablen `--scrollbar-*` an app.css (`scrollbarCssVariables`, gesetzt
+ *   beim Start jedes Fensters in main.tsx); Monaco bekommt die Farben zusätzlich als `scrollbarSlider.*` in
+ *   EDITOR_COLORS.
  */
-export const EDITOR_SCROLLBAR = {
-  /** Greiffläche des senkrechten Schiebers, links im Rand. */
-  grip: 10,
-  /** Abstand zwischen Greiffläche und Streifen. */
-  gap: 1,
-  /** Eigener Streifen für die Markierungen, ganz rechts; jede Markierung über die volle Breite. */
-  stripe: 5,
-  /** Gezeichnete Breite der Kapsel in Ruhe. */
-  thumb: 6,
-  /** … beim Darüberfahren über den Rand und beim Ziehen. */
-  thumbHover: 9,
-  /** Höhe des waagrechten Balkens (Greiffläche); die Kapsel darin ist so hoch wie die senkrechte breit. */
-  horizontal: 12,
+export const SCROLLBAR = {
+  /** Gezeichnete Breite der Kapsel (waagrecht: Höhe), überall und in jedem Zustand. */
+  thumb: 9,
+  /**
+   * Greiffläche: so breit ist der Balken ausserhalb der Editoren bzw. der Schieber im Rand der Editoren, waagrecht so
+   * hoch. Die Kapsel liegt darin mit 1 px Rand je Seite, damit ihre Kanten auf ganzen Pixeln liegen (mit 10 px und
+   * 9 px wären es halbe, Review von Ticket 28).
+   */
+  grip: 11,
   /** Abstand der Kapsel zu den Enden ihres Schiebers (oben und unten bzw. links und rechts). */
   inset: 2,
-  /** So lange bleibt die Kapsel nach dem letzten Scrollen sichtbar (ms); danach blendet sie aus. */
+  /**
+   * Eigener Streifen für die Markierungen, ganz rechts im Rand der Editoren; jede Markierung über die volle Breite.
+   * Er schliesst direkt an die Greiffläche an; deren Rand von 1 px trennt Kapsel und Streifen.
+   */
+  stripe: 5,
+  /** So lange bleibt die Kapsel der Editoren nach dem letzten Scrollen sichtbar (ms); danach blendet sie aus. */
   revealMs: 800,
-  /** Einblenden, Ausblenden und Breiter- bzw. Schmalerwerden der Kapsel (ms). */
+  /** Einblenden und Ausblenden der Kapsel der Editoren, Wechsel der Farbe (ms). */
   fadeInMs: 100,
   fadeOutMs: 300,
-  resizeMs: 120,
   /**
    * Farben wie IntelliJ „Dark“ (Vorgaben in IntelliJs ScrollBarPainter, das Theme setzt keine eigenen): Grau #a6a6a6
    * zu 28 % in Ruhe und zu 35 % beim Darüberfahren. Eine Farbe beim Ziehen hat IntelliJ nicht; sie ist eine weitere
@@ -225,8 +233,8 @@ export const EDITOR_SCROLLBAR = {
   activeColor: '#a6a6a66b',
 } as const;
 
-/** Breite des ganzen Rands rechts: Greiffläche, Abstand und Streifen. */
-export const EDITOR_SCROLLBAR_WIDTH = EDITOR_SCROLLBAR.grip + EDITOR_SCROLLBAR.gap + EDITOR_SCROLLBAR.stripe;
+/** Breite des ganzen Rands rechts in den Editoren: Greiffläche und Streifen. */
+export const EDITOR_SCROLLBAR_WIDTH = SCROLLBAR.grip + SCROLLBAR.stripe;
 
 /** Optionen für jeden Monaco-Editor (an einer Stelle angewendet, siehe scrollbars.ts). */
 export function editorScrollbarOptions() {
@@ -241,23 +249,25 @@ export function editorScrollbarOptions() {
       verticalHasArrows: false,
       horizontalHasArrows: false,
       verticalScrollbarSize: EDITOR_SCROLLBAR_WIDTH,
-      verticalSliderSize: EDITOR_SCROLLBAR.grip,
-      horizontalScrollbarSize: EDITOR_SCROLLBAR.horizontal,
-      horizontalSliderSize: EDITOR_SCROLLBAR.horizontal,
+      verticalSliderSize: SCROLLBAR.grip,
+      horizontalScrollbarSize: SCROLLBAR.grip,
+      horizontalSliderSize: SCROLLBAR.grip,
     },
   } as const;
 }
 
-/** Masse und Zeiten für app.css; monaco.ts setzt sie auf dem Wurzelelement. */
-export function editorScrollbarCssVariables(): Record<string, string> {
+/** Masse, Zeiten und Farben für app.css; main.tsx setzt sie beim Start jedes Fensters auf dem Wurzelelement. */
+export function scrollbarCssVariables(): Record<string, string> {
   return {
-    '--editor-scrollbar-thumb': `${EDITOR_SCROLLBAR.thumb}px`,
-    '--editor-scrollbar-thumb-hover': `${EDITOR_SCROLLBAR.thumbHover}px`,
-    '--editor-scrollbar-stripe': `${EDITOR_SCROLLBAR.stripe}px`,
-    '--editor-scrollbar-inset': `${EDITOR_SCROLLBAR.inset}px`,
-    '--editor-scrollbar-fade-in': `${EDITOR_SCROLLBAR.fadeInMs}ms`,
-    '--editor-scrollbar-fade-out': `${EDITOR_SCROLLBAR.fadeOutMs}ms`,
-    '--editor-scrollbar-resize': `${EDITOR_SCROLLBAR.resizeMs}ms`,
+    '--scrollbar-thumb': `${SCROLLBAR.thumb}px`,
+    '--scrollbar-grip': `${SCROLLBAR.grip}px`,
+    '--scrollbar-inset': `${SCROLLBAR.inset}px`,
+    '--scrollbar-stripe': `${SCROLLBAR.stripe}px`,
+    '--scrollbar-fade-in': `${SCROLLBAR.fadeInMs}ms`,
+    '--scrollbar-fade-out': `${SCROLLBAR.fadeOutMs}ms`,
+    '--scrollbar-color': SCROLLBAR.color,
+    '--scrollbar-color-hover': SCROLLBAR.hoverColor,
+    '--scrollbar-color-active': SCROLLBAR.activeColor,
   };
 }
 
@@ -298,9 +308,9 @@ export const EDITOR_COLORS: Readonly<Record<string, string>> = {
   'input.border': '#4e5157',
   'focusBorder': '#3574f0',
   'scrollbar.shadow': '#00000000',
-  'scrollbarSlider.background': EDITOR_SCROLLBAR.color,
-  'scrollbarSlider.hoverBackground': EDITOR_SCROLLBAR.hoverColor,
-  'scrollbarSlider.activeBackground': EDITOR_SCROLLBAR.activeColor,
+  'scrollbarSlider.background': SCROLLBAR.color,
+  'scrollbarSlider.hoverBackground': SCROLLBAR.hoverColor,
+  'scrollbarSlider.activeBackground': SCROLLBAR.activeColor,
   'menu.background': '#2b2d30',
   'menu.foreground': '#dfe1e5',
   'menu.selectionBackground': '#2e436e',

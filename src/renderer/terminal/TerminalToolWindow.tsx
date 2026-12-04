@@ -18,6 +18,7 @@ import { errorText } from '../errors';
 import { CloseIcon, PlusIcon } from '../icons';
 import { bindingForKey } from '../keymap';
 import { ToolWindowHeader } from '../project/ToolWindowHeader';
+import { keepScrollbarVisible, terminalScrollbarOptions } from './terminalScrollbar';
 import { terminalTheme } from './terminalTheme';
 import { nextTerminalTitle } from './terminalTitles';
 
@@ -241,10 +242,12 @@ const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(function 
       cursorBlink: true,
       allowProposedApi: false,
       scrollback: 5000,
+      ...terminalScrollbarOptions(),
     });
     const fitAddon = new FitAddon();
     terminal.loadAddon(fitAddon);
     terminal.open(host);
+    keepScrollbarVisible(terminal);
     term.current = terminal;
     fit.current = fitAddon;
     // Kürzel für Werkzeugfenster und Einstellungen gehören der IDE (das Projektfenster nimmt sie in der

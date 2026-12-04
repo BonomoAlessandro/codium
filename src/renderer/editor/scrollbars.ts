@@ -1,10 +1,13 @@
-// Scrollbalken aller Monaco-Editoren (Ticket 28, Variante B wie IntelliJ), an einer Stelle: Monaco meldet jeden neuen
-// Editor, auch die beiden Seiten der Vergleichsansicht, die Vorschau der Projektsuche, den Zelleditor und die Vorschau
-// im Peek (eingebetteter Editor). Jeder bekommt dieselben Optionen und blendet die Kapsel beim Scrollen kurz ein. Die
-// Form steht in app.css, Masse und Farben in theme.ts.
+// Scrollbalken der App an einer Stelle (Ticket 28 und 34). Die Form steht in app.css, Masse, Zeiten und Farben in
+// theme.ts (SCROLLBAR).
+// - Monaco-Editoren (Variante B wie IntelliJ): Monaco meldet jeden neuen Editor, auch die beiden Seiten der
+//   Vergleichsansicht, die Vorschau der Projektsuche, den Zelleditor und die Vorschau im Peek (eingebetteter Editor).
+//   Jeder bekommt dieselben Optionen und blendet die Kapsel beim Scrollen kurz ein.
+// - Die Werte für app.css setzt main.tsx beim Start jedes Fensters (`applyScrollbarVariables`), auch im
+//   Willkommensfenster, das Monaco nicht lädt. Dieses Modul importiert von Monaco nur Typen.
 
 import type { editor } from 'monaco-editor';
-import { EDITOR_SCROLLBAR, editorScrollbarCssVariables, editorScrollbarOptions } from './theme';
+import { SCROLLBAR, editorScrollbarOptions, scrollbarCssVariables } from './theme';
 
 /**
  * Attribut am Editor (`.monaco-editor`), solange gescrollt wird. Ein Attribut statt einer Klasse, weil Monaco die
@@ -32,7 +35,7 @@ export function setUpScrollbars(codeEditor: editor.ICodeEditor): void {
     if (!node) return;
     if (!node.hasAttribute(SCROLLING_ATTRIBUTE)) node.setAttribute(SCROLLING_ATTRIBUTE, '');
     window.clearTimeout(timer);
-    timer = window.setTimeout(() => node.removeAttribute(SCROLLING_ATTRIBUTE), EDITOR_SCROLLBAR.revealMs);
+    timer = window.setTimeout(() => node.removeAttribute(SCROLLING_ATTRIBUTE), SCROLLBAR.revealMs);
   });
   codeEditor.onDidDispose(() => {
     disposed = true;
@@ -41,7 +44,7 @@ export function setUpScrollbars(codeEditor: editor.ICodeEditor): void {
   });
 }
 
-/** Gibt Masse und Zeiten der Kapsel und des Streifens als CSS-Variablen an app.css weiter. */
+/** Gibt Masse, Zeiten und Farben der Scrollbalken als CSS-Variablen an app.css weiter. */
 export function applyScrollbarVariables(root: HTMLElement): void {
-  for (const [name, value] of Object.entries(editorScrollbarCssVariables())) root.style.setProperty(name, value);
+  for (const [name, value] of Object.entries(scrollbarCssVariables())) root.style.setProperty(name, value);
 }

@@ -1,14 +1,15 @@
-// Teststelle 2: Scrollbalken der Monaco-Editoren wie in IntelliJ (Ticket 28, Variante B) in der echten App, mit einer
-// langen Datei in einem Temp-Repository: Kapsel mit den freigegebenen Massen und Farben (senkrecht und waagrecht),
-// Ziehen, Ausblenden, eigener Streifen mit den Markierungen (Git-Änderung, Suchtreffer) und dieselben Scrollbalken in
-// der Vergleichsansicht. Die Vorschau im Peek prüft typescript.test.ts, die der Projektsuche search.test.ts und den
+// Teststelle 2: Scrollbalken der Monaco-Editoren wie in IntelliJ (Ticket 28, Variante B; seit Ticket 34 ist die Kapsel
+// immer 9 px breit) in der echten App, mit einer langen Datei in einem Temp-Repository: Kapsel mit den freigegebenen
+// Massen und Farben (senkrecht und waagrecht), Ziehen, Ausblenden, eigener Streifen mit den Markierungen
+// (Git-Änderung, Suchtreffer) und dieselben Scrollbalken in der Vergleichsansicht. Die Scrollbalken ausserhalb von
+// Monaco prüft scrollbarsEverywhere.test.ts. Die Vorschau im Peek prüft typescript.test.ts, die der Projektsuche search.test.ts und den
 // Zelleditor databaseTables.test.ts.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Locator, Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
-import { EDITOR_SCROLLBAR, EDITOR_SCROLLBAR_WIDTH } from '../../src/renderer/editor/theme';
+import { EDITOR_SCROLLBAR_WIDTH, SCROLLBAR } from '../../src/renderer/editor/theme';
 import { createRepoWithRemote } from '../support/git';
 import { launchCodium, prepareAppState, type LaunchedApp } from '../support/launchApp';
 import { useTempDirs } from '../support/tempDir';
@@ -48,6 +49,8 @@ interface ThumbState {
   /** Gezeichnete Kapsel (`::before` am Schieber). */
   width: number;
   height: number;
+  /** Abstand der Kapsel zu den Seiten ihres Schiebers (senkrecht links und rechts, waagrecht oben und unten). */
+  margins: [number, number];
   radius: number;
   color: [number, number, number, number];
   opacity: number;
@@ -73,9 +76,11 @@ async function thumb(page: Page, host: string, axis: 'vertical' | 'horizontal' =
       const before = getComputedStyle(slider, '::before');
       const color = (/rgba?\(([^)]+)\)/.exec(before.backgroundColor)?.[1] ?? '').split(',').map((v) => parseFloat(v));
       const stripe = editor.querySelector('canvas.decorationsOverviewRuler');
+      const margins = axis === 'vertical' ? [before.left, before.right] : [before.top, before.bottom];
       return {
         width: parseFloat(before.width),
         height: parseFloat(before.height),
+        margins: margins.map((v) => parseFloat(v)) as [number, number],
         radius: parseFloat(before.borderTopLeftRadius),
         color: [color[0] ?? 0, color[1] ?? 0, color[2] ?? 0, color[3] ?? 1] as [number, number, number, number],
         opacity: parseFloat(before.opacity),
@@ -169,48 +174,54 @@ describe('Scrollbalken der Editoren (Ticket 28)', () => {
     return { codium, page, repo };
   }
 
-  it('Kapsel wie freigegeben: 6 px und rund, auch waagrecht, Farben in Ruhe und beim Darüberfahren, ausgeblendet ohne Scrollen, Ziehen scrollt', async () => {
+  it('Kapsel immer 9 px und rund, auch waagrecht, Farben in Ruhe und beim Darüberfahren, ausgeblendet ohne Scrollen, Ziehen scrollt', async () => {
     const { codium, page } = await launch();
     try {
-      // Rand: 16 px, der Schieber in der Greiffläche links, der Streifen ganz rechts.
+      // Rand: 16 px, der Schieber (Greiffläche 11 px) links, der Streifen ganz rechts direkt daneben.
       let state = await thumb(page, '.editor-host');
       expect(state.bar.width).toBeCloseTo(EDITOR_SCROLLBAR_WIDTH, 1);
       expect(state.slider.x).toBeCloseTo(state.bar.x, 1);
-      expect(state.slider.width).toBeCloseTo(EDITOR_SCROLLBAR.grip, 1);
+      expect(state.slider.width).toBeCloseTo(SCROLLBAR.grip, 1);
       expect(state.stripe).not.toBeNull();
-      expect(state.stripe!.width).toBeCloseTo(EDITOR_SCROLLBAR.stripe, 1);
+      expect(state.stripe!.width).toBeCloseTo(SCROLLBAR.stripe, 1);
       expect(state.stripe!.x + state.stripe!.width).toBeCloseTo(state.bar.x + state.bar.width, 1);
+      expect(state.stripe!.x).toBeCloseTo(state.slider.x + state.slider.width, 1);
 
-      // In Ruhe (Maus über dem Text, nicht gescrollt): Kapsel 6 px, ganz gerundet, Farbe wie IntelliJ, ausgeblendet.
+      // In Ruhe (Maus über dem Text, nicht gescrollt): Kapsel 9 px mit 1 px Rand je Seite, ganz gerundet, Farbe wie
+      // IntelliJ, ausgeblendet.
       const host = (await page.locator('.editor-host').boundingBox())!;
       await page.mouse.move(host.x + 200, host.y + 200);
       await expect.poll(async () => (await thumb(page, '.editor-host')).opacity, { timeout: 10_000 }).toBe(0);
       state = await thumb(page, '.editor-host');
-      expect(state.width).toBe(EDITOR_SCROLLBAR.thumb);
+      expect(state.width).toBe(SCROLLBAR.thumb);
+      expect(state.margins).toEqual([1, 1]);
       expect(state.radius).toBeGreaterThanOrEqual(state.width / 2);
-      expect(sameColor(state.color, EDITOR_SCROLLBAR.color), `Farbe in Ruhe ${state.color}`).toBe(true);
+      expect(sameColor(state.color, SCROLLBAR.color), `Farbe in Ruhe ${state.color}`).toBe(true);
 
-      // Der waagrechte Balken (lange Zeile oben) entsprechend: 12 px hoch, Kapsel 6 px, beim Darüberfahren 9 px und heller.
+      // Der waagrechte Balken (lange Zeile oben) entsprechend: 11 px hoch, Kapsel 9 px, beim Darüberfahren nur heller.
       let across = await thumb(page, '.editor-host', 'horizontal');
-      expect(across.bar.height).toBeCloseTo(EDITOR_SCROLLBAR.horizontal, 1);
-      expect(across.height).toBe(EDITOR_SCROLLBAR.thumb);
+      expect(across.bar.height).toBeCloseTo(SCROLLBAR.grip, 1);
+      expect(across.height).toBe(SCROLLBAR.thumb);
+      expect(across.margins).toEqual([1, 1]);
       expect(across.radius).toBeGreaterThanOrEqual(across.height / 2);
       expect(across.opacity).toBe(0);
-      expect(sameColor(across.color, EDITOR_SCROLLBAR.color)).toBe(true);
+      expect(sameColor(across.color, SCROLLBAR.color)).toBe(true);
       await page.mouse.move(across.slider.x + across.slider.width / 2, across.slider.y + across.slider.height / 2, { steps: 4 });
-      await expect.poll(async () => (await thumb(page, '.editor-host', 'horizontal')).height, { timeout: 10_000 }).toBe(EDITOR_SCROLLBAR.thumbHover);
-      await expect.poll(async () => sameColor((await thumb(page, '.editor-host', 'horizontal')).color, EDITOR_SCROLLBAR.hoverColor), { timeout: 10_000 }).toBe(true);
+      await expect.poll(async () => sameColor((await thumb(page, '.editor-host', 'horizontal')).color, SCROLLBAR.hoverColor), { timeout: 10_000 }).toBe(true);
       across = await thumb(page, '.editor-host', 'horizontal');
       expect(across.opacity).toBe(1);
-      expect(across.radius).toBeGreaterThanOrEqual(EDITOR_SCROLLBAR.thumbHover / 2);
+      expect(across.height).toBe(SCROLLBAR.thumb);
+      expect(across.radius).toBeGreaterThanOrEqual(SCROLLBAR.thumb / 2);
 
-      // Darüberfahren: sichtbar, 9 px, heller.
+      // Darüberfahren: sichtbar, weiter 9 px, heller.
       const grip = { x: state.slider.x + state.slider.width / 2, y: state.slider.y + state.slider.height / 2 };
       await page.mouse.move(grip.x, grip.y, { steps: 4 });
       await expect.poll(async () => (await thumb(page, '.editor-host')).opacity, { timeout: 10_000 }).toBe(1);
-      await expect.poll(async () => (await thumb(page, '.editor-host')).width, { timeout: 10_000 }).toBe(EDITOR_SCROLLBAR.thumbHover);
-      await expect.poll(async () => sameColor((await thumb(page, '.editor-host')).color, EDITOR_SCROLLBAR.hoverColor), { timeout: 10_000 }).toBe(true);
-      expect((await thumb(page, '.editor-host')).radius).toBeGreaterThanOrEqual(EDITOR_SCROLLBAR.thumbHover / 2);
+      await expect.poll(async () => sameColor((await thumb(page, '.editor-host')).color, SCROLLBAR.hoverColor), { timeout: 10_000 }).toBe(true);
+      state = await thumb(page, '.editor-host');
+      expect(state.width).toBe(SCROLLBAR.thumb);
+      expect(state.margins).toEqual([1, 1]);
+      expect(state.radius).toBeGreaterThanOrEqual(SCROLLBAR.thumb / 2);
 
       // Ziehen: Der Editor scrollt mit, die Kapsel ist noch heller.
       const before = await firstVisibleLine(page);
@@ -218,8 +229,9 @@ describe('Scrollbalken der Editoren (Ticket 28)', () => {
       await page.mouse.down();
       await page.mouse.move(grip.x, grip.y + 120, { steps: 8 });
       await expect.poll(async () => (await thumb(page, '.editor-host')).active).toBe(true);
-      await expect.poll(async () => sameColor((await thumb(page, '.editor-host')).color, EDITOR_SCROLLBAR.activeColor), { timeout: 10_000 }).toBe(true);
+      await expect.poll(async () => sameColor((await thumb(page, '.editor-host')).color, SCROLLBAR.activeColor), { timeout: 10_000 }).toBe(true);
       expect((await thumb(page, '.editor-host')).opacity).toBe(1);
+      expect((await thumb(page, '.editor-host')).width).toBe(SCROLLBAR.thumb);
       await expect.poll(() => firstVisibleLine(page), { timeout: 10_000 }).toBeGreaterThan(before + 20);
       await page.mouse.up();
 
@@ -229,10 +241,10 @@ describe('Scrollbalken der Editoren (Ticket 28)', () => {
       await page.mouse.wheel(0, 400);
       await expect.poll(async () => (await thumb(page, '.editor-host')).scrolling, { timeout: 5_000 }).toBe(true);
       await expect.poll(async () => (await thumb(page, '.editor-host')).opacity, { timeout: 5_000 }).toBe(1);
-      // Sichtbar beim Scrollen, ohne dass die Maus auf dem Rand ist: die Farbe in Ruhe, 6 px.
+      // Sichtbar beim Scrollen, ohne dass die Maus auf dem Rand ist: die Farbe in Ruhe, 9 px.
       state = await thumb(page, '.editor-host');
-      expect(sameColor(state.color, EDITOR_SCROLLBAR.color), `Farbe beim Scrollen ${state.color}`).toBe(true);
-      expect(state.width).toBe(EDITOR_SCROLLBAR.thumb);
+      expect(sameColor(state.color, SCROLLBAR.color), `Farbe beim Scrollen ${state.color}`).toBe(true);
+      expect(state.width).toBe(SCROLLBAR.thumb);
       await expect.poll(async () => (await thumb(page, '.editor-host')).scrolling, { timeout: 10_000 }).toBe(false);
       await expect.poll(async () => (await thumb(page, '.editor-host')).opacity, { timeout: 10_000 }).toBe(0);
     } finally {
@@ -285,16 +297,17 @@ describe('Scrollbalken der Editoren (Ticket 28)', () => {
 
       let state = await thumb(page, '.diff-host .editor.modified');
       expect(state.bar.width).toBeCloseTo(EDITOR_SCROLLBAR_WIDTH, 1);
-      expect(state.slider.width).toBeCloseTo(EDITOR_SCROLLBAR.grip, 1);
-      expect(state.stripe!.width).toBeCloseTo(EDITOR_SCROLLBAR.stripe, 1);
-      expect(state.width).toBe(EDITOR_SCROLLBAR.thumb);
+      expect(state.slider.width).toBeCloseTo(SCROLLBAR.grip, 1);
+      expect(state.stripe!.width).toBeCloseTo(SCROLLBAR.stripe, 1);
+      expect(state.width).toBe(SCROLLBAR.thumb);
       expect(state.radius).toBeGreaterThanOrEqual(state.width / 2);
-      expect(sameColor(state.color, EDITOR_SCROLLBAR.color)).toBe(true);
+      expect(sameColor(state.color, SCROLLBAR.color)).toBe(true);
 
       await page.mouse.move(state.slider.x + state.slider.width / 2, state.slider.y + state.slider.height / 2, { steps: 4 });
-      await expect.poll(async () => (await thumb(page, '.diff-host .editor.modified')).width, { timeout: 10_000 }).toBe(EDITOR_SCROLLBAR.thumbHover);
+      await expect.poll(async () => sameColor((await thumb(page, '.diff-host .editor.modified')).color, SCROLLBAR.hoverColor), { timeout: 10_000 }).toBe(true);
       state = await thumb(page, '.diff-host .editor.modified');
       expect(state.opacity).toBe(1);
+      expect(state.width).toBe(SCROLLBAR.thumb);
 
       // Über dem Text blendet die Kapsel aus; beim Darüberfahren über die Vergleichsübersicht ganz rechts zeigt sie die
       // Lage.

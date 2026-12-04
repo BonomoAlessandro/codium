@@ -43,10 +43,11 @@
   /* Abstand der Auswahlbalken zum Rand von Listen und Bäumen */
   --list-inset: 6px;
 
-  /* Scrollbalken der Monaco-Editoren (Ticket 28): Masse und Farben stehen an einer Stelle, in
-     src/renderer/editor/theme.ts (EDITOR_SCROLLBAR), weil Monaco sie als Optionen braucht. monaco.ts setzt daraus
-     --editor-scrollbar-thumb, --editor-scrollbar-thumb-hover und --editor-scrollbar-stripe auf :root; die Farben
-     kommen als Monacos Farbvariablen (--vscode-scrollbarSlider-*). */
+  /* Scrollbalken der ganzen App (Ticket 28 und 34): Masse, Zeiten und Farben stehen an einer Stelle, in
+     src/renderer/editor/theme.ts (SCROLLBAR), weil Monaco und das Terminal sie auch brauchen. main.tsx setzt daraus
+     beim Start jedes Fensters --scrollbar-thumb (Kapsel), --scrollbar-grip (Greiffläche), --scrollbar-inset,
+     --scrollbar-stripe, --scrollbar-fade-in, --scrollbar-fade-out und die Farben --scrollbar-color,
+     --scrollbar-color-hover und --scrollbar-color-active auf :root. */
 
   /* Flächen */
   --bg: #1e1f22;

@@ -831,100 +831,133 @@ input[type='checkbox']:disabled {
   text-align: left;
 }
 
-/* ---------- Scrollbalken der Monaco-Editoren (Ticket 28) ---------- */
+/* ---------- Scrollbalken (Ticket 28 und 34) ---------- */
 
-/* Wie IntelliJ, für alle Monaco-Editoren (Code-Bereich, Vergleich, Vorschau der Projektsuche, Zelleditor): rechts
-   eine Greiffläche mit einer schmalen Kapsel, ganz rechts ein eigener Streifen mit den Markierungen; keine Spur, kein
-   Schatten. Die Kapsel ist ausgeblendet, solange nicht gescrollt wird, und erscheint beim Scrollen (Attribut aus
-   scrollbars.ts), beim Darüberfahren über den Rand und beim Ziehen; der Streifen bleibt stehen.
-   Masse, Zeiten und Farben stehen in editor/theme.ts (EDITOR_SCROLLBAR): Masse und Zeiten kommen als
-   --editor-scrollbar-* (gesetzt von monaco.ts), die Farben über Monacos Farbvariablen (scrollbarSlider.*); hier
-   stehen keine eigenen Werte. Gemeint ist nur der Balken des Editors selbst (.editor-scrollable), nicht die Listen in
-   Monacos Vorschlags- und Hover-Fenstern. */
-.monaco-editor .monaco-scrollable-element.editor-scrollable > .scrollbar > .slider,
-.monaco-editor .monaco-scrollable-element.editor-scrollable > .scrollbar > .slider:hover,
-.monaco-editor .monaco-scrollable-element.editor-scrollable > .scrollbar > .slider.active {
+/* Alle Scrollbalken der App sehen gleich aus, wie im neuen IntelliJ: eine Kapsel, 9 px breit (waagrecht 9 px hoch),
+   ohne Spur und ohne Schatten, in Ruhe wie beim Darüberfahren; beim Darüberfahren wird sie heller, beim Ziehen noch
+   heller. Gegriffen wird auf einer Fläche von 11 px; die Kapsel liegt darin mit 1 px Rand je Seite.
+   Masse, Zeiten und Farben stehen in editor/theme.ts (SCROLLBAR) und kommen als --scrollbar-* (gesetzt von main.tsx);
+   hier stehen keine eigenen Werte (geprüft in test/renderer/editorScrollbars.test.ts). Ausserhalb dieses Abschnitts
+   darf ein Element seinen Balken nur verbergen (etwa die Datei-Tabs), nicht anders gestalten. */
+
+/* Alles ausser Monaco und dem Terminal: die Scrollbalken von Chromium. Sie bleiben sichtbar, solange es etwas zu
+   scrollen gibt. Die Kapsel ist der Schieber selbst; sein durchsichtiger Rand ist der Abstand zu den Seiten und zu den
+   Enden. Chromium wendet diese Regeln nur an, wenn am Element weder scrollbar-width noch scrollbar-color gesetzt ist. */
+::-webkit-scrollbar {
+  width: var(--scrollbar-grip);
+  height: var(--scrollbar-grip);
   background: transparent;
 }
 
-/* Monaco setzt den senkrechten Schieber mittig in den Rand (Stil am Element); er gehört in die Greiffläche links vom
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+::-webkit-scrollbar-thumb {
+  border-style: solid;
+  border-color: transparent;
+  border-width: calc((var(--scrollbar-grip) - var(--scrollbar-thumb)) / 2);
+  border-radius: var(--radius-pill);
+  background-color: var(--scrollbar-color);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:vertical {
+  border-top-width: var(--scrollbar-inset);
+  border-bottom-width: var(--scrollbar-inset);
+}
+
+::-webkit-scrollbar-thumb:horizontal {
+  border-left-width: var(--scrollbar-inset);
+  border-right-width: var(--scrollbar-inset);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-color-hover);
+}
+
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-color-active);
+}
+
+/* Monaco (Editoren und die Listen in seinen Vorschlags-, Hover- und Peek-Fenstern) und das Terminal (xterm.js, gebaut
+   wie Monaco) zeichnen ihre Scrollbalken selbst. Gezeichnet wird nur die Kapsel (::before), gegriffen wird auf dem
+   ganzen Schieber. Die Kapsel liegt rechts bzw. unten im Schieber, mit dem Rand der Greiffläche: Im Rand der Editoren
+   und im Terminal ist der Schieber 11 px breit, die Kapsel also mittig; in Monacos Listen ist er schmaler, und die
+   Kanten liegen trotzdem auf ganzen Pixeln. Den Schieber des Terminals färbt xterm.js durchsichtig (terminalTheme). */
+.monaco-editor .monaco-scrollable-element > .scrollbar > .slider,
+.monaco-editor .monaco-scrollable-element > .scrollbar > .slider:hover,
+.monaco-editor .monaco-scrollable-element > .scrollbar > .slider.active {
+  background: transparent;
+}
+
+:is(.monaco-editor .monaco-scrollable-element, .xterm .xterm-scrollable-element) > .scrollbar > .slider::before {
+  content: '';
+  position: absolute;
+  border-radius: var(--radius-pill);
+  background: var(--scrollbar-color);
+  transition:
+    opacity var(--scrollbar-fade-out) linear,
+    background-color var(--scrollbar-fade-in) linear;
+}
+
+:is(.monaco-editor .monaco-scrollable-element, .xterm .xterm-scrollable-element) > .scrollbar.vertical > .slider::before {
+  top: var(--scrollbar-inset);
+  bottom: var(--scrollbar-inset);
+  right: calc((var(--scrollbar-grip) - var(--scrollbar-thumb)) / 2);
+  width: var(--scrollbar-thumb);
+}
+
+:is(.monaco-editor .monaco-scrollable-element, .xterm .xterm-scrollable-element) > .scrollbar.horizontal > .slider::before {
+  left: var(--scrollbar-inset);
+  right: var(--scrollbar-inset);
+  bottom: calc((var(--scrollbar-grip) - var(--scrollbar-thumb)) / 2);
+  height: var(--scrollbar-thumb);
+}
+
+:is(.monaco-editor .monaco-scrollable-element, .xterm .xterm-scrollable-element) > .scrollbar:hover > .slider::before {
+  background: var(--scrollbar-color-hover);
+}
+
+:is(.monaco-editor .monaco-scrollable-element, .xterm .xterm-scrollable-element) > .scrollbar > .slider.active::before {
+  background: var(--scrollbar-color-active);
+}
+
+/* Rand der Monaco-Editoren (Code-Bereich, Vergleich, Vorschau der Projektsuche, Zelleditor, Peek; Variante B wie
+   IntelliJ): links die Greiffläche mit der Kapsel, ganz rechts ein eigener Streifen mit den Markierungen. Gemeint ist
+   nur der Balken des Editors selbst (.editor-scrollable), nicht die Listen in Monacos Fenstern.
+   Monaco setzt den senkrechten Schieber mittig in den Rand (Stil am Element); er gehört in die Greiffläche links vom
    Streifen. */
 .monaco-editor .monaco-scrollable-element.editor-scrollable > .scrollbar.vertical > .slider {
   left: 0 !important;
 }
 
-/* Gezeichnet wird nur die Kapsel; gegriffen wird auf dem ganzen Schieber. */
+/* Die Kapsel der Editoren ist ausgeblendet, solange nicht gescrollt wird, und erscheint beim Scrollen (Attribut aus
+   scrollbars.ts), beim Darüberfahren über den Rand und beim Ziehen: schnell ein, langsamer aus. In der
+   Vergleichsansicht auch beim Darüberfahren über Monacos Vergleichsübersicht ganz rechts; dann zeigt die Kapsel des
+   rechten Editors die Lage. Der Streifen bleibt stehen. */
 .monaco-editor .monaco-scrollable-element.editor-scrollable > .scrollbar > .slider::before {
-  content: '';
-  position: absolute;
-  border-radius: var(--radius-pill);
-  background: var(--vscode-scrollbarSlider-background);
   opacity: 0;
-  transition:
-    opacity var(--editor-scrollbar-fade-out) linear,
-    width var(--editor-scrollbar-resize) ease-out,
-    height var(--editor-scrollbar-resize) ease-out,
-    left var(--editor-scrollbar-resize) ease-out,
-    top var(--editor-scrollbar-resize) ease-out,
-    background-color var(--editor-scrollbar-resize) linear;
 }
 
-.monaco-editor .monaco-scrollable-element.editor-scrollable > .scrollbar.vertical > .slider::before {
-  top: var(--editor-scrollbar-inset);
-  bottom: var(--editor-scrollbar-inset);
-  left: calc((100% - var(--editor-scrollbar-thumb)) / 2);
-  width: var(--editor-scrollbar-thumb);
-}
-
-.monaco-editor .monaco-scrollable-element.editor-scrollable > .scrollbar.horizontal > .slider::before {
-  left: var(--editor-scrollbar-inset);
-  right: var(--editor-scrollbar-inset);
-  top: calc((100% - var(--editor-scrollbar-thumb)) / 2);
-  height: var(--editor-scrollbar-thumb);
-}
-
-/* Darüberfahren über den Rand und Ziehen: breiter und heller. */
-.monaco-editor .monaco-scrollable-element.editor-scrollable > .scrollbar.vertical:hover > .slider::before,
-.monaco-editor .monaco-scrollable-element.editor-scrollable > .scrollbar.vertical > .slider.active::before {
-  left: calc((100% - var(--editor-scrollbar-thumb-hover)) / 2);
-  width: var(--editor-scrollbar-thumb-hover);
-}
-
-.monaco-editor .monaco-scrollable-element.editor-scrollable > .scrollbar.horizontal:hover > .slider::before,
-.monaco-editor .monaco-scrollable-element.editor-scrollable > .scrollbar.horizontal > .slider.active::before {
-  top: calc((100% - var(--editor-scrollbar-thumb-hover)) / 2);
-  height: var(--editor-scrollbar-thumb-hover);
-}
-
-.monaco-editor .monaco-scrollable-element.editor-scrollable > .scrollbar:hover > .slider::before {
-  background: var(--vscode-scrollbarSlider-hoverBackground);
-}
-
-.monaco-editor .monaco-scrollable-element.editor-scrollable > .scrollbar > .slider.active::before {
-  background: var(--vscode-scrollbarSlider-activeBackground);
-}
-
-/* Sichtbar beim Scrollen, Darüberfahren und Ziehen: schnell ein, langsamer aus. In der Vergleichsansicht auch beim
-   Darüberfahren über Monacos Vergleichsübersicht ganz rechts; dann zeigt die Kapsel des rechten Editors die Lage. */
 .monaco-editor[data-codium-scrolling] > .overflow-guard > .editor-scrollable > .scrollbar > .slider::before,
 .monaco-editor .monaco-scrollable-element.editor-scrollable > .scrollbar:hover > .slider::before,
 .monaco-editor .monaco-scrollable-element.editor-scrollable > .scrollbar > .slider.active::before,
 .monaco-diff-editor:has(.diffOverview:hover) .editor.modified .editor-scrollable > .scrollbar.vertical > .slider::before {
   opacity: 1;
-  transition-duration:
-    var(--editor-scrollbar-fade-in),
-    var(--editor-scrollbar-resize),
-    var(--editor-scrollbar-resize),
-    var(--editor-scrollbar-resize),
-    var(--editor-scrollbar-resize),
-    var(--editor-scrollbar-resize);
+  transition-duration: var(--scrollbar-fade-in), var(--scrollbar-fade-in);
 }
 
 /* Eigener Streifen ganz rechts: Monaco zeichnet seine Übersichtsleiste so breit wie den ganzen Rand (mit einer Spur,
    jede Markierung über die volle Breite, siehe theme.ts); hier wird sie auf den Streifen gestaucht. Sie liegt unter
    dem Balken: Ein Klick in den Streifen trifft den Balken und springt an diese Stelle. */
 .monaco-editor .decorationsOverviewRuler {
-  width: var(--editor-scrollbar-stripe) !important;
+  width: var(--scrollbar-stripe) !important;
 }
 
 /* Vergleichsansicht: Der eckige Kasten in Monacos Vergleichsübersicht entfällt; die Lage zeigt die Kapsel des rechten
@@ -1962,9 +1995,8 @@ input[type='checkbox']:disabled {
   align-items: center;
   gap: 2px;
   min-width: 0;
-  /* Viele Tabs: waagrecht blättern, „+“ bleibt erreichbar. */
+  /* Viele Tabs: waagrecht blättern, „+“ bleibt erreichbar. Der Balken sieht aus wie alle (Abschnitt „Scrollbalken“). */
   overflow-x: auto;
-  scrollbar-width: thin;
 }
 
 .terminal-tab-rename {

@@ -24,4 +24,11 @@ export const terminalTheme: ITheme = {
   brightMagenta: '#d591cc',
   brightCyan: '#45c7d1',
   brightWhite: '#ffffff',
+  // Den Schieber färbt xterm.js durchsichtig; die Kapsel zeichnet app.css wie überall (Ticket 34). Die Übersichtsleiste
+  // unter dem Balken (sie gibt ihm seine Breite, terminalScrollbar.ts) zeichnet links immer eine Linie von 1 px in
+  // dieser Farbe; sie entfällt.
+  scrollbarSliderBackground: '#00000000',
+  scrollbarSliderHoverBackground: '#00000000',
+  scrollbarSliderActiveBackground: '#00000000',
+  overviewRulerBorder: '#00000000',
 };

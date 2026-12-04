@@ -11,7 +11,7 @@ import * as monaco from 'monaco-editor';
 import { baseName } from '../project/filePaths';
 import { JSON_CONFIGURATION, JSON_LANGUAGE, JSON_MONARCH } from './jsonLanguage';
 import { languageForFile } from './languages';
-import { applyScrollbarVariables, setUpScrollbars } from './scrollbars';
+import { setUpScrollbars } from './scrollbars';
 import { THEME_NAME, codiumTheme } from './theme';
 
 /** Schrift aller Editoren; JetBrains Mono wird mitgeliefert (OFL). */
@@ -27,8 +27,8 @@ monaco.languages.setLanguageConfiguration('json', JSON_CONFIGURATION);
 monaco.languages.setMonarchTokensProvider('json', JSON_MONARCH as monaco.languages.IMonarchLanguage);
 monaco.editor.defineTheme(THEME_NAME, codiumTheme());
 monaco.editor.setTheme(THEME_NAME);
-// Scrollbalken für alle Editoren an einer Stelle, auch für die beiden Seiten der Vergleichsansicht.
-applyScrollbarVariables(document.documentElement);
+// Scrollbalken für alle Editoren an einer Stelle, auch für die beiden Seiten der Vergleichsansicht. Die Werte für
+// app.css setzt main.tsx für jedes Fenster.
 monaco.editor.onDidCreateEditor(setUpScrollbars);
 
 /** Die Sprache (Farben nach Wortarten) einer Datei. */
