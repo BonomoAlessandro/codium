@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DB_CELL_PREFIX, type CommandArgs, type CommandName, type CommandResult, type DbChangeSet } from '../../src/shared/types';
 import { createTestCore, type TestCore } from '../support/core';
@@ -34,7 +35,8 @@ describe('Datenbank: lange Werte', () => {
     await server.sql(`
       DROP SCHEMA IF EXISTS shop CASCADE;
       CREATE SCHEMA shop;
-      CREATE TABLE shop.docs (id int PRIMARY KEY, title text, body text, doc jsonb, raw json, flag boolean, ip inet, code char(3), data bytea);
+      CREATE TYPE shop.pair AS (a int, b text);
+      CREATE TABLE shop.docs (id int PRIMARY KEY, title text, body text, doc jsonb, raw json, flag boolean, ip inet, code char(3), data bytea, x xml, p shop.pair);
       INSERT INTO shop.docs (id, title, body) VALUES (1, 'grenze', repeat('a', ${DB_CELL_PREFIX - 1}) || 'é');
       INSERT INTO shop.docs (id, title, body, doc, raw) VALUES (
         2, 'gross',
@@ -43,7 +45,7 @@ describe('Datenbank: lange Werte', () => {
         (SELECT json_agg(json_build_object('n', g)) FROM generate_series(1, 300000) g)
       );
       INSERT INTO shop.docs (id, title, body, data) VALUES (3, '', NULL, '\\x0102'::bytea);
-      INSERT INTO shop.docs (id, title, flag, ip, code) VALUES (4, 'typen', true, '10.0.0.1', 'ab');
+      INSERT INTO shop.docs (id, title, flag, ip, code, x, p) VALUES (4, 'typen', true, '10.0.0.1', 'ab', '<?xml version="1.0"?><a>1</a>', ROW(NULL, NULL));
       CREATE TABLE shop.keys (k text PRIMARY KEY, v text);
       INSERT INTO shop.keys VALUES (repeat('k', 1500), 'kurz');
       CREATE VIEW shop.docs_view AS SELECT id, title, body FROM shop.docs;
@@ -229,19 +231,69 @@ describe('Datenbank: lange Werte', () => {
     });
   });
 
-  it('Wahrheitswerte, Adressen und char(n) treffen beim Speichern ihre Zeile (Vergleich im eigenen Typ)', async () => {
-    // Die ursprünglichen Werte so, wie PostgreSQL sie schickt und die Seite sie zeigt (`::text` ergäbe `true` und
-    // `10.0.0.1/32`, und das Update träfe nie).
+  it('boolean, inet, char(n), xml und Composite-Werte treffen beim Speichern ihre Zeile (Vergleich der Textdarstellung)', async () => {
+    // Die ursprünglichen Werte so, wie PostgreSQL sie schickt und die Seite sie zeigt. `::text` ergäbe `true`,
+    // `10.0.0.1/32`, `ab` und die xml-Deklaration, und das Update träfe nie; ein Composite-Wert mit lauter NULL-Feldern
+    // ist `IS NULL`, aber kein NULL.
     const { row } = await loadedRow('docs', 'id = 4');
-    expect([row.flag, row.ip, row.code]).toEqual(['t', '10.0.0.1', 'ab ']);
+    expect([row.flag, row.ip, row.code, row.x, row.p]).toEqual(['t', '10.0.0.1', 'ab ', '<a>1</a>', '(,)']);
     await submit({
-      updates: [{ key: { id: '4' }, original: { flag: 't', ip: '10.0.0.1', code: 'ab ' }, values: { flag: 'false', ip: '10.0.0.2', code: 'xy' } }],
+      updates: [
+        {
+          key: { id: '4' },
+          original: { flag: 't', ip: '10.0.0.1', code: 'ab ', x: '<a>1</a>', p: '(,)' },
+          values: { flag: 'false', ip: '10.0.0.2', code: 'xy', x: '<b/>', p: '(1,eins)' },
+        },
+      ],
     });
-    expect(await one('SELECT flag, ip::text AS ip, code FROM shop.docs WHERE id = 4')).toEqual({ flag: false, ip: '10.0.0.2/32', code: 'xy ' });
+    expect(await one('SELECT flag, ip::text AS ip, code, x::text AS x, p::text AS p FROM shop.docs WHERE id = 4')).toEqual({
+      flag: false,
+      ip: '10.0.0.2/32',
+      code: 'xy ',
+      x: '<b/>',
+      p: '(1,eins)',
+    });
     // Und eine inzwischen fremd geänderte Adresse bricht weiter ab.
     await server.sql("UPDATE shop.docs SET ip = '10.0.0.9' WHERE id = 4");
     await expect(submit({ updates: [{ key: { id: '4' }, original: { ip: '10.0.0.2' }, values: { ip: '10.0.0.3' } }] })).rejects.toMatchObject({
       code: 'DB_FAILED',
     });
+  });
+
+  it('kürzt in einer UTF8-Datenbank nach Zeichen, auch mit einem Emoji genau an der Grenze', async () => {
+    // Die Test-Datenbank hat WIN1252; für Zeichen aus mehreren Bytes eine eigene in UTF8.
+    await server.sql('DROP DATABASE IF EXISTS utf8');
+    await server.sql("CREATE DATABASE utf8 ENCODING 'UTF8' TEMPLATE template0 LC_COLLATE 'C' LC_CTYPE 'C'");
+    const admin = new pg.Client({ host: '127.0.0.1', port: server.port, user: PG_USER, password: PG_PASSWORD, database: 'utf8' });
+    await admin.connect();
+    try {
+      // 999 Umlaute, dann ein Emoji als 1'000. Zeichen (in JavaScript zwei Einheiten), dann der Rest.
+      await admin.query(`CREATE TABLE notes (id int PRIMARY KEY, body text);
+        INSERT INTO notes VALUES (1, repeat('ä', 999) || '😀' || 'Ende'), (2, repeat('ü', 999) || '😀');`);
+      const utf8 = (
+        await call(windowId, 'db.saveConnection', {
+          connection: { name: 'UTF8', host: '127.0.0.1', port: server.port, database: 'utf8', user: PG_USER, ssl: false, askPassword: false },
+          password: PG_PASSWORD,
+        })
+      ).id;
+      const page = await call(windowId, 'db.tableRows', { id: utf8, schema: 'public', table: 'notes', offset: 0 });
+      expect(page.truncated).toEqual([{ row: 0, column: 1, length: 1004 }]);
+      expect(page.rows[0][1]).toBe('ä'.repeat(999) + '😀');
+      // Genau 1'000 Zeichen: vollständig, obwohl in JavaScript 1'001 Einheiten lang.
+      expect(page.rows[1][1]).toBe('ü'.repeat(999) + '😀');
+      const full = await call(windowId, 'db.cellValue', { id: utf8, schema: 'public', table: 'notes', column: 'body', row: { id: '1', body: page.rows[0][1] }, truncated: { body: 1004 } });
+      expect(full.value).toBe('ä'.repeat(999) + '😀Ende');
+      expect(full.hash).toBe(createHash('md5').update(full.value, 'utf8').digest('hex'));
+      await call(windowId, 'db.submitChanges', {
+        id: utf8,
+        schema: 'public',
+        table: 'notes',
+        changes: { updates: [{ key: { id: '1' }, original: {}, originalHashes: { body: full.hash }, values: { body: '🙂 neu' } }], inserts: [], deletes: [] },
+      });
+      expect((await admin.query('SELECT body FROM notes WHERE id = 1')).rows[0].body).toBe('🙂 neu');
+    } finally {
+      await admin.end();
+      await server.sql('DROP DATABASE IF EXISTS utf8 WITH (FORCE)');
+    }
   });
 });

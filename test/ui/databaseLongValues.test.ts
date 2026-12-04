@@ -31,8 +31,15 @@ async function expectAtEnd(page: Page, dialog: Locator, expected: string): Promi
   await dialog.locator('.monaco-editor').waitFor({ timeout: 15_000 });
   await expect.poll(() => dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   await page.keyboard.press('Control+End');
-  // Monaco zeigt Leerzeichen als geschützte Leerzeichen.
-  await expect.poll(async () => (await dialog.locator('.view-lines').innerText()).replace(/ /g, ' '), { timeout: 10_000 }).toContain(expected);
+  // Monaco zeigt Leerzeichen als geschützte Leerzeichen, und der Zeilenumbruch fügt Zeilenwechsel ein; der Wert selbst
+  // hat keine (Review).
+  const visible = async () => (await dialog.locator('.view-lines').innerText()).replace(/\u00a0/g, ' ').replace(/\n/g, '');
+  await expect.poll(visible, { timeout: 10_000 }).toContain(expected);
+}
+
+/** Wartet, bis die Tabelle nicht mehr lädt oder speichert. */
+async function idle(page: Page, table: string): Promise<void> {
+  await expect.poll(() => page.getByRole('grid', { name: `store.${table}` }).getAttribute('aria-busy'), { timeout: 15_000 }).toBe('false');
 }
 
 describe('Lange Werte im Tabelleninhalt', () => {
@@ -106,6 +113,11 @@ describe('Lange Werte im Tabelleninhalt', () => {
       // Gekürzt: Anfang und Marke, die volle Länge im Tooltip; kurze Werte ohne Marke.
       const body = cell(page, 'docs', 'body', 1);
       expect(await body.locator('.db-truncated').isVisible()).toBe(true);
+      // Die Marke steht ganz in der Zelle, obwohl der Anfang breiter ist als die Spalte (Review).
+      const [box, mark] = [await body.boundingBox(), await body.locator('.db-truncated').boundingBox()];
+      expect(mark!.width).toBeGreaterThan(4);
+      expect(mark!.x).toBeGreaterThanOrEqual(box!.x);
+      expect(mark!.x + mark!.width).toBeLessThanOrEqual(box!.x + box!.width);
       expect(await body.getAttribute('title')).toMatch(/^200,018 characters, shortened here\./);
       expect((await body.locator('.db-long-text').innerText()).startsWith('Anfang xxx')).toBe(true);
       expect(await body.innerText()).not.toContain('ENDE-MARKE');
@@ -173,6 +185,7 @@ describe('Lange Werte im Tabelleninhalt', () => {
         .toEqual({ n: BODY.length + 4, tail: 'ENDE-MARKE NEU' });
       // Nach dem Speichern lädt die Seite neu: wieder gekürzt, nicht mehr geändert.
       await expect.poll(() => body.getAttribute('class'), { timeout: 15_000 }).not.toContain('changed');
+      await idle(page, 'docs');
 
       // Geöffnet, dann von aussen hinter der Grenze geändert: Submit bricht mit klarer Meldung ab.
       await body.dblclick();
@@ -187,6 +200,69 @@ describe('Lange Werte im Tabelleninhalt', () => {
       expect((await server.sql('SELECT right(body, 6) AS tail FROM store.docs WHERE id = 1')).rows[0].tail).toBe(' fremd');
       // Der Änderungssatz bleibt offen.
       expect(await body.getAttribute('class')).toContain('changed');
+    });
+  });
+
+  it('zeigt im grossen Feld das Laden und einen Fehler; „Set NULL“ auf einer gekürzten Zelle speichert NULL', async () => {
+    const { codium, page } = await open('docs');
+    await withApp(codium, async () => {
+      // Solange die Zeile gesperrt ist, lädt das Feld und sagt das.
+      await server.sql('BEGIN; LOCK TABLE store.docs IN ACCESS EXCLUSIVE MODE;');
+      const body = cell(page, 'docs', 'body', 1);
+      await body.dblclick();
+      const editor = valueEditor(page, 'body (text)');
+      try {
+        await editor.getByText('Loading the full value…').waitFor({ timeout: 15_000 });
+        expect(await editor.getAttribute('aria-busy')).toBe('true');
+      } finally {
+        await server.sql('COMMIT');
+      }
+      await expectAtEnd(page, editor, 'ENDE-MARKE');
+      await page.keyboard.press('Escape');
+      await editor.waitFor({ state: 'detached' });
+
+      // Von aussen geändert, dann ein anderer langer Wert derselben Zeile: Die Meldung steht im Feld, kein fremder Wert.
+      await server.sql("UPDATE store.docs SET doc = doc || '[1]'::jsonb WHERE id = 1");
+      await cell(page, 'docs', 'doc', 1).dblclick();
+      const docEditor = valueEditor(page, 'doc (jsonb)');
+      await docEditor.getByRole('alert').filter({ hasText: 'changed or deleted in the meantime' }).waitFor({ timeout: 15_000 });
+      expect(await docEditor.locator('.monaco-editor').count()).toBe(0);
+      await docEditor.getByRole('button', { name: 'Close' }).click();
+      await docEditor.waitFor({ state: 'detached' });
+
+      // „Set NULL“ auf der gekürzten Zelle: erst der Hash des vollständigen Werts, dann NULL, mit Submit gespeichert.
+      await body.click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Set NULL' }).click();
+      await expect.poll(() => body.innerText(), { timeout: 15_000 }).toBe('null');
+      expect(await body.getAttribute('class')).toContain('changed');
+      await cell(page, 'docs', 'title', 2).click();
+      await page.keyboard.press('Control+Enter');
+      await expect.poll(async () => (await server.sql('SELECT body IS NULL AS gone FROM store.docs WHERE id = 1')).rows[0].gone, { timeout: 15_000 }).toBe(true);
+    });
+  });
+
+  it('Shift + Enter auf einer Auswahl, deren Zeile es nicht mehr gibt, öffnet nichts und lässt das Fenster ganz (Review)', async () => {
+    const { codium, page } = await open('docs');
+    await withApp(codium, async () => {
+      // „Add Row“ wählt die neue Zeile aus, „Revert“ nimmt sie wieder weg.
+      await page.getByRole('button', { name: 'Add Row' }).click();
+      await page.getByRole('button', { name: 'Revert' }).click();
+      await page.getByRole('grid', { name: 'store.docs' }).focus();
+      await page.keyboard.press('Shift+Enter');
+      await page.waitForTimeout(300);
+      expect(await page.getByRole('dialog').count()).toBe(0);
+      expect(await cell(page, 'docs', 'title', 1).innerText()).toBe('lang');
+      // Und das Fenster lebt: Shift + Enter auf einer echten Zelle öffnet das Feld, und danach bleibt der Fokus in der
+      // Tabelle, sodass ein zweites Shift + Enter gleich wieder geht.
+      await cell(page, 'docs', 'body', 2).click();
+      await page.keyboard.press('Shift+Enter');
+      const editor = valueEditor(page, 'body (text)');
+      await editor.waitFor();
+      await page.keyboard.press('Escape');
+      await editor.waitFor({ state: 'detached' });
+      await page.keyboard.press('Shift+Enter');
+      await editor.waitFor();
+      await page.keyboard.press('Escape');
     });
   });
 });

@@ -56,7 +56,8 @@ type ReadyValue = Extract<FullValue, { state: 'ready' }>;
 
 const cellKey = (row: number, col: number) => `${row}:${col}`;
 
-/** Ob ein Wert lang ist: Er wird gekürzt gezeigt und nur im grossen Feld bearbeitet. */
+/** Ob ein geänderter oder neuer Wert lang ist: Er wird gekürzt gezeigt und nur im grossen Feld bearbeitet. Geladene,
+ *  unveränderte Werte sind lang, wenn die Seite sie gekürzt hat (der Kern zählt Zeichen, JavaScript UTF-16-Einheiten). */
 const isLongText = (value: DbValue): value is string => value !== null && value.length > DB_CELL_PREFIX;
 
 export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) {
@@ -88,8 +89,9 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
   };
   /** Laufende Anfragen nach vollständigen Werten, damit eine Zelle nur einmal geladen wird. */
   const pendingFull = useRef(new Map<string, Promise<ReadyValue>>());
-  /** Zählt geladene Seiten: Eine Antwort für eine frühere Seite gilt nicht mehr. */
-  const pageGeneration = useRef(0);
+  /** Die zuletzt geladene Seite, sofort (nicht erst nach dem Zeichnen): Eine Anfrage, die mit den Werten einer
+   *  früheren Seite gestellt wurde, gilt nicht für die neue (Review). */
+  const pageRef = useRef<DbRowsPage | null>(null);
   const [selected, setSelected] = useState<{ row: number; col: number } | null>(null);
   /** `touched`: Der Nutzer hat getippt; nur dann wird übernommen (sonst würde aus NULL ein leerer Text; Review). */
   const [editing, setEditing] = useState<{ row: number; col: number; value: string; touched: boolean } | null>(null);
@@ -122,12 +124,15 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
           api.request('db.tableRows', { ...params, offset: next.offset, ...(next.sort ? { sort: next.sort } : {}), ...(next.filter.trim() ? { filter: next.filter } : {}) }),
         ]);
         if (id !== request.current) return;
-        // Eine neue Seite: Vollständige Werte der alten gelten nicht mehr, späte Antworten auch nicht.
-        pageGeneration.current++;
+        // Eine neue Seite: Vollständige Werte der alten gelten nicht mehr, späte Antworten auch nicht, und Auswahl, Menü
+        // und grosses Feld zeigten womöglich auf Zeilen, die es nicht mehr gibt (Review).
+        pageRef.current = rows;
         pendingFull.current.clear();
         fullRef.current = new Map();
         setFullState(fullRef.current);
         setBigEditor(null);
+        setMenu(null);
+        setSelected(null);
         setInfo(tableInfo);
         setPage(rows);
         setError(null);
@@ -189,7 +194,7 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
   const valueAt = (row: number, col: number): DbValue => {
     if (row >= loaded.length) {
       const added = changes.added[row - loaded.length];
-      return added.has(col) ? (added.get(col) ?? null) : '';
+      return added?.has(col) ? (added.get(col) ?? null) : '';
     }
     const edited = changes.edits.get(row);
     if (edited?.has(col)) return edited.get(col) ?? null;
@@ -199,8 +204,9 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
   const isEdited = (row: number, col: number) => row < loaded.length && changes.edits.get(row)?.has(col) === true;
   /** Ob die Zelle beim Laden gekürzt wurde (der geladene Wert ist dann nur ihr Anfang). */
   const isTruncated = (row: number, col: number) => row < loaded.length && truncated.get(row)?.has(col) === true;
-  /** Ob die Zelle gerade gekürzt gezeigt wird: gekürzt geladen und unverändert, oder ein langer neuer Wert. */
-  const isLong = (row: number, col: number) => (isTruncated(row, col) && !isEdited(row, col)) || isLongText(valueAt(row, col));
+  /** Ob die Zelle gerade gekürzt gezeigt wird: gekürzt geladen und unverändert, oder ein langer geänderter oder neuer Wert. */
+  const isLong = (row: number, col: number) =>
+    row < loaded.length && !isEdited(row, col) ? isTruncated(row, col) : isLongText(valueAt(row, col));
   // Nicht während des Ladens: Die Änderungen hängen an der Zeile der Seite; eine neue Seite trüge sonst fremde Zeilen.
   const canEdit = (col: number) => !readOnly && !saving && !loading && columns[col] !== undefined && !columns[col].binary;
 
@@ -213,13 +219,15 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
 
   /** Lädt den vollständigen Wert einer gekürzten Zelle (einmal je Zelle und Seite). */
   const ensureFull = (row: number, col: number): Promise<ReadyValue> => {
+    // Die Werte der Zeile stammen aus der gezeichneten Seite; ist schon eine neuere geladen, gilt die Anfrage nicht.
+    const forPage = page;
+    const current = () => forPage !== null && pageRef.current === forPage;
+    if (!current()) return Promise.reject(new Error('The page was reloaded. Try again.'));
     const key = cellKey(row, col);
     const known = fullRef.current.get(key);
     if (known?.state === 'ready') return Promise.resolve(known);
     const running = pendingFull.current.get(key);
     if (running) return running;
-    const generation = pageGeneration.current;
-    const current = () => generation === pageGeneration.current;
     const rowValues = Object.fromEntries(columns.map((c, i) => [c.name, loaded[row][i]]));
     const lengths = Object.fromEntries([...(truncated.get(row) ?? [])].map(([i, length]) => [columns[i].name, length]));
     setFull(key, { state: 'loading' });
@@ -246,7 +254,8 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
 
   /** Das grosse Feld für eine Zelle; eine gekürzte lädt dabei ihren vollständigen Wert. */
   const openBig = (row: number, col: number) => {
-    if (!columns[col] || columns[col].binary) return;
+    // Eine Auswahl auf einer Zeile, die es nicht mehr gibt (etwa nach „Revert“), öffnet nichts (Review).
+    if (row < 0 || row >= rowCount || !columns[col] || columns[col].binary) return;
     setBigEditor({ row, col });
     if (isTruncated(row, col) && !isEdited(row, col)) ensureFull(row, col).catch(() => {});
   };
@@ -279,10 +288,10 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
       setCell(row, col, null);
       return;
     }
-    const generation = pageGeneration.current;
+    const forPage = page;
     ensureFull(row, col).then(
       () => {
-        if (generation === pageGeneration.current) setCell(row, col, null);
+        if (pageRef.current === forPage) setCell(row, col, null);
       },
       (err: unknown) => notify({ level: 'error', text: errorText(err) }),
     );
@@ -365,6 +374,9 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
   const revert = () => {
     setChanges(NO_CHANGES);
     setEditing(null);
+    // Neue Zeilen fallen weg: Eine Auswahl darauf gilt nicht mehr (Review).
+    setSelected((s) => (s && s.row < loaded.length ? s : null));
+    setMenu(null);
   };
 
   const commitEdit = () => {
@@ -375,15 +387,15 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
   };
 
   const startEdit = (row: number, col: number) => {
-    if (!columns[col] || columns[col].binary || isDeleted(row)) return;
+    if (!columns[col] || columns[col].binary) return;
     const value = valueAt(row, col);
-    // Lange Werte nur im grossen Feld, mit dem vollständigen Wert (Ticket 37), auch in schreibgeschützten Tabellen
-    // zum Lesen. Mehrzeilige ebenso: Ein einzeiliges Feld verlöre die Zeilenumbrüche (Review).
-    if (isLong(row, col) || (value !== null && /[\r\n]/.test(value))) {
+    // Lange Werte nur im grossen Feld, mit dem vollständigen Wert (Ticket 37), auch in schreibgeschützten Tabellen und
+    // gelöschten Zeilen zum Lesen. Mehrzeilige ebenso: Ein einzeiliges Feld verlöre die Zeilenumbrüche (Review).
+    if (isLong(row, col) || (value !== null && /[\r\n]/.test(value) && !isDeleted(row))) {
       openBig(row, col);
       return;
     }
-    if (!canEdit(col)) return;
+    if (!canEdit(col) || isDeleted(row)) return;
     editAborted.current = false;
     setEditing({ row, col, value: value ?? '', touched: false });
   };
@@ -524,7 +536,7 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
         aria-busy={loading || saving}
         onKeyDown={(e) => {
           // Shift + Enter auf der ausgewählten Zelle: das grosse Feld, wie „Open in Value Editor“ in IntelliJ.
-          if (e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.altKey && !editing && selected) {
+          if (e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !editing && selected) {
             e.preventDefault();
             openBig(selected.row, selected.col);
           }
@@ -574,8 +586,13 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
           const { row, col } = bigEditor;
           const title = `${columns[col].name} (${columns[col].type})`;
           const source = bigSource(row, col);
+          // Nach dem Schliessen weiter in der Tabelle, etwa für das nächste Shift + Enter (Review).
+          const close = () => {
+            setBigEditor(null);
+            gridRef.current?.focus();
+          };
           if (source.state !== 'ready') {
-            return <ValuePending title={title} message={source.state === 'error' ? source.message : null} onClose={() => setBigEditor(null)} />;
+            return <ValuePending title={title} message={source.state === 'error' ? source.message : null} onClose={close} />;
           }
           return (
             <ValueEditor
@@ -584,7 +601,7 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
               json={columns[col].json}
               readOnly={!canEdit(col) || isDeleted(row)}
               onApply={(value) => setCell(row, col, value)}
-              onClose={() => setBigEditor(null)}
+              onClose={close}
             />
           );
         })()}
@@ -629,8 +646,9 @@ const TableRow = memo(function TableRow({ row, label, columns, loaded, added, ed
       {columns.map((c, col) => {
         const changed = loaded === undefined ? added?.has(col) === true : edits?.has(col) === true;
         const value: DbValue = loaded === undefined ? (changed ? (added!.get(col) ?? null) : '') : changed ? (edits!.get(col) ?? null) : loaded[col];
-        // Gekürzt geladen (und nicht geändert): die volle Länge; ein langer neuer Wert zählt mit seiner eigenen.
-        const length = !changed && truncated?.has(col) ? truncated.get(col)! : isLongText(value) ? value.length : undefined;
+        // Gekürzt geladen (und nicht geändert): die volle Länge; ein langer geänderter oder neuer Wert zählt mit seiner
+        // eigenen. Ein geladener, ungekürzter Wert ist nie lang, auch wenn er in JavaScript mehr Einheiten hat (Review).
+        const length = loaded !== undefined && !changed ? truncated?.get(col) : isLongText(value) ? value.length : undefined;
         const isSelected = selectedCol === col;
         return (
           <td
@@ -658,7 +676,7 @@ const TableRow = memo(function TableRow({ row, label, columns, loaded, added, ed
               <span className="db-null">null</span>
             ) : c.binary && loaded !== undefined ? (
               <span className="db-binary">binary, {value} bytes</span>
-            ) : length !== undefined ? (
+            ) : length !== undefined && value !== null ? (
               <span className="db-long">
                 <span className="db-long-text">{value.slice(0, DB_CELL_PREFIX)}</span>
                 <span className="db-truncated" aria-hidden="true">
