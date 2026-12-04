@@ -1,6 +1,6 @@
 # 34 – Scrollbalken in der ganzen App wie im Code-Bereich, 9 px breit
 
-Status: `ready-for-agent` · Typ: AFK
+Status: `erledigt` (2026-12-04) · Typ: AFK
 Blockiert durch: –
 User Stories: keine eigene; ergänzt 24 (dunkel im Stil des neuen IntelliJ)
 Spezifikation: „Oberfläche“ (Design, Scrollbalken), Code-Farben (`src/renderer/editor/theme.ts`)
@@ -84,7 +84,7 @@ Auf drei Rückfragen hat der Nutzer so geantwortet:
   - in der Markdown-Vorschau;
   - in einem Suchfenster („Go to File“ oder „Find in Files“).
 - [x] **Eine Stelle für die Werte:** Ein Einheitstest prüft, dass die Werte nur an der zentralen Stelle stehen, also keine festen Farben oder Breiten für Scrollbalken anderswo in `app.css`.
-- [ ] **Bilder:** Die Bilder des eingebauten Stands wurden dem Nutzer gezeigt; Rückmeldungen sind eingearbeitet oder als neue Tickets erfasst.
+- [x] **Bilder:** Die Bilder des eingebauten Stands wurden dem Nutzer gezeigt; Rückmeldungen sind eingearbeitet oder als neue Tickets erfasst. (2026-12-04: „es sieht nun gut aus“; keine Änderungen.)
 - [x] **Läufe:** `npm run typecheck`, `npm test` und `npm run test:ui` sind grün.
 
 ## Abnahme von Hand
@@ -148,8 +148,8 @@ Auf drei Rückfragen hat der Nutzer so geantwortet:
 - **Bekannte Grenzen:**
   - Monacos Kontextmenü im Editor liegt in einem Shadow DOM, das app.css nicht erreicht. Sein Schieber bleibt Monacos eckiger von 7 px. Er erscheint nur, wenn das Menü höher ist als das Fenster.
   - Beim Darüberfahren werden die Balken von Chromium nur heller, wenn die Maus auf der Kapsel selbst steht. Bei Monaco und im Terminal genügt der Balken; Chromium kann die Kapsel nicht nach dem Darüberfahren über den Balken gestalten. In den Editoren ist das seit Ticket 28 so festgelegt.
-  - Die Terminal-Tabs scrollen nie waagrecht, auch nicht mit 30 Terminals: Die Tabs schrumpfen, ihre Titel brechen um („Local“ / „(2)“), und schliesslich wird die Leiste breiter als die Kopfzeile und schiebt sie aus dem Fenster. Das kommt nicht aus diesem Ticket (es hat dort nur `scrollbar-width: thin` entfernt, das die Breite nicht ändert); einen Balken gibt es dort deshalb nicht zu sehen. Beobachtet in den Aufnahmen; kein eigenes Ticket ohne Entscheidung des Nutzers.
-- **Bilder des eingebauten Stands:** `entwuerfe/34-scrollbalken/index.html` (nicht versioniert), aufgenommen mit dem Skript daneben (`aufnahmen/`). Zu sehen sind eine Übersicht sowie Code-Bereich, Projektbaum, Änderungsansicht, Terminal und Markdown-Vorschau, jeweils in Ruhe und beim Darüberfahren. Dazu kommen der waagrechte Balken im Code-Bereich, „Go to File“ und Monacos Vorschlagsliste.
+  - Die Terminal-Tabs scrollen nie waagrecht, auch nicht mit 30 Terminals: Die Tabs schrumpfen, ihre Titel brechen um („Local“ / „(2)“), und schliesslich wird die Leiste breiter als die Kopfzeile und schiebt sie aus dem Fenster. Das kommt nicht aus diesem Ticket (es hat dort nur `scrollbar-width: thin` entfernt, das die Breite nicht ändert); einen Balken gibt es dort deshalb nicht zu sehen. Beobachtet in den Aufnahmen; auf Wunsch des Nutzers als [Ticket 41](41-werkzeugfenster-tabs-ueberlauf.md) erfasst.
+- **Bilder des eingebauten Stands:** `entwuerfe/34-scrollbalken/index.html` (nicht versioniert, nach dem Abschluss gelöscht), aufgenommen mit dem Skript daneben (`aufnahmen/`). Zu sehen sind eine Übersicht sowie Code-Bereich, Projektbaum, Änderungsansicht, Terminal und Markdown-Vorschau, jeweils in Ruhe und beim Darüberfahren. Dazu kommen der waagrechte Balken im Code-Bereich, „Go to File“ und Monacos Vorschlagsliste.
 - **Testläufe (2026-12-04, nacheinander, allein auf dem Rechner):** `npm run typecheck` sauber; `npm test` 64 Dateien, 596 Tests grün; `npm run test:ui` 32 Dateien, 114 Tests grün (582 s), keine Meldung der Schlussprüfung.
 
 ## Review
@@ -168,7 +168,7 @@ Eingearbeitet:
 - Kleinigkeiten: geschütztes Leerzeichen in einem regulären Ausdruck als ` ` geschrieben, Kommentar in `scrollbars.test.ts` umbrochen.
 
 Bewusst nicht geändert:
-- **Monacos Vorschlags- und Hover-Listen blenden weiter aus** (sollte behoben werden, laut Review gegen den Wortlaut unter „Verhalten“, das nur die Editoren ausnimmt). Sie gehören zum Code-Bereich, für den der Nutzer das Ausblenden behalten wollte. Ein Umbau nur mit CSS hielte den Balken zudem nicht zuverlässig stehen: Monaco unterscheidet „nicht gebraucht“ und „noch nie gezeigt“ nicht an den Klassen. Die Bilder zeigen die Vorschlagsliste; der Nutzer entscheidet.
+- **Monacos Vorschlags- und Hover-Listen blenden weiter aus** (sollte behoben werden, laut Review gegen den Wortlaut unter „Verhalten“, das nur die Editoren ausnimmt). Sie gehören zum Code-Bereich, für den der Nutzer das Ausblenden behalten wollte. Ein Umbau nur mit CSS hielte den Balken zudem nicht zuverlässig stehen: Monaco unterscheidet „nicht gebraucht“ und „noch nie gezeigt“ nicht an den Klassen. Entscheid des Nutzers nach den Bildern (2026-12-04): „das kannst du so lassen“.
 - **Kontextmenü von Monaco** (Shadow DOM) und **Darüberfahren** (bei Chromium nur auf der Kapsel): als bekannte Grenzen unter „Umsetzung“.
 - **Terminal-Tabs mit Überlauf:** Mit 15 und 30 Terminals aufgenommen. Die Leiste scrollt nie (siehe bekannte Grenzen), also erscheint dort auch kein Balken, der die Tabs verschieben könnte.
 - Die Nebenbemerkung zu `test/ui/terminal.test.ts` trifft nicht zu: Dort steht ein geschütztes Leerzeichen im regulären Ausdruck, kein normales.
