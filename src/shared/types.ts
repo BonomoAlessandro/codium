@@ -460,6 +460,19 @@ export interface DbTableInfo {
 /** Ein Wert: die Textdarstellung aus PostgreSQL, `null` für NULL; bei bytea die Länge in Bytes als Text. */
 export type DbValue = string | null;
 
+/**
+ * So viele Zeichen eines Werts lädt der Tabelleninhalt höchstens (Ticket 37); längere kommen gekürzt und sind in
+ * `DbRowsPage.truncated` vermerkt. Den vollständigen Wert lädt `db.cellValue` nach.
+ */
+export const DB_CELL_PREFIX = 1000;
+
+/** Eine gekürzt geladene Zelle: Zeile und Spalte in der Seite, volle Länge in Zeichen. */
+export interface DbTruncatedCell {
+  row: number;
+  column: number;
+  length: number;
+}
+
 /** Sortierung nach einer Spalte. */
 export interface DbSort {
   column: string;
@@ -472,14 +485,26 @@ export interface DbRowsPage {
   rows: DbValue[][];
   /** Es gibt weitere Zeilen nach dieser Seite. */
   hasMore: boolean;
+  /** Zellen, deren Wert länger als `DB_CELL_PREFIX` Zeichen ist: In `rows` steht nur der Anfang. */
+  truncated: DbTruncatedCell[];
+}
+
+/** Der vollständige Wert einer gekürzten Zelle (Ticket 37). */
+export interface DbCellValue {
+  /** Der Wert in seiner Textdarstellung. */
+  value: string;
+  /** MD5 von `wert::text`, für die Prüfung auf fremde Änderungen beim Speichern (`originalHashes`). */
+  hash: string;
 }
 
 /**
  * Ein Änderungssatz (Ticket 21). `key`: die Werte des Primärschlüssels beim Laden. Updates tragen dazu die
- * ursprünglichen Werte der geänderten Spalten; neue Zeilen nur die gesetzten Zellen (leere fallen weg).
+ * ursprünglichen Werte der geänderten Spalten; neue Zeilen nur die gesetzten Zellen (leere fallen weg). War ein
+ * ursprünglicher Wert gekürzt geladen, steht statt seiner der Hash des vollständigen Werts in `originalHashes`
+ * (Ticket 37, aus `db.cellValue`).
  */
 export interface DbChangeSet {
-  updates: Array<{ key: Record<string, DbValue>; original: Record<string, DbValue>; values: Record<string, DbValue> }>;
+  updates: Array<{ key: Record<string, DbValue>; original: Record<string, DbValue>; originalHashes?: Record<string, string>; values: Record<string, DbValue> }>;
   inserts: Array<{ values: Record<string, DbValue> }>;
   deletes: Array<{ key: Record<string, DbValue> }>;
 }
@@ -898,6 +923,16 @@ export interface Commands {
    * eine WHERE-Bedingung des Nutzers, unverändert übernommen.
    */
   'db.tableRows': { params: { id: string; schema: string; table: string; offset: number; sort?: DbSort; filter?: string }; result: DbRowsPage };
+  /**
+   * Der vollständige Wert einer gekürzt geladenen Zelle (Ticket 37). `row`: die geladenen Werte der Zeile je Spalte,
+   * `truncated`: die gekürzten davon mit ihrer vollen Länge. Mit Primärschlüssel trifft die Abfrage die Zeile über ihn,
+   * sonst über alle geladenen Werte; passen mehrere Zeilen mit verschiedenem Wert, gibt es eine Meldung statt eines
+   * Werts. Ebenso, wenn die Zeile inzwischen geändert oder gelöscht wurde.
+   */
+  'db.cellValue': {
+    params: { id: string; schema: string; table: string; column: string; row: Record<string, DbValue>; truncated: Record<string, number> };
+    result: DbCellValue;
+  };
   /** Speichert einen Änderungssatz in einer Transaktion; bei jedem Fehler wird alles zurückgerollt. */
   'db.submitChanges': { params: { id: string; schema: string; table: string; changes: DbChangeSet }; result: void };
   /**

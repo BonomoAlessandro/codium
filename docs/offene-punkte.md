@@ -7,9 +7,10 @@ erklären die Hintergründe.
 
 ## Zu entscheiden
 
-1. **Sehr grosse Werte im Tabelleninhalt** (Ticket 21): Entschieden am 2026-11-30: In der Tabelle steht eine gekürzte
-   Fassung, der vollständige Inhalt ist schnell und einfach zu sehen. Umsetzung in
-   [Ticket 37](tickets/37-datenbank-lange-werte-gekuerzt.md).
+1. **Sehr grosse Werte im Tabelleninhalt** (Ticket 21): Erledigt. Entschieden am 2026-11-30, umgesetzt in
+   [Ticket 37](tickets/37-datenbank-lange-werte-gekuerzt.md) (2026-12-04): Die Tabelle lädt und zeigt höchstens 1'000
+   Zeichen je Wert, Doppelklick oder Shift + Enter zeigen den vollständigen. Beim Tippen zeichnet nur noch die
+   bearbeitete Zeile neu.
 2. **Schliessen mit offenen Tabellen-Änderungen** (Ticket 21): Entschieden am 2026-11-30: Es wird nachgefragt.
    Umsetzung in [Ticket 38](tickets/38-datenbank-rueckfrage-beim-schliessen.md).
 3. **Symbol und Signatur des Installers** (Ticket 22): Erledigt. Das eigene Symbol tragen Installer und Deinstallierer
@@ -87,6 +88,11 @@ erklären die Hintergründe.
   verschiedenen Java-Dateien in einer Sitzung meldet der Kern Änderungen an den am längsten nicht angefragten nicht
   mehr; deren Symbol stimmt dann erst nach dem nächsten Öffnen des Fensters. Links merkt der Kern nicht (ändert sich nur das
   Ziel, bleibt das Symbol); eine gesperrte Datei ist „Java-Datei“, bis sie sich ändert.
+- Lange Werte im Tabelleninhalt (37):
+  - **Views mit wechselnden Werten:** Ohne Primärschlüssel findet das Nachladen die Zeile über alle geladenen Werte. Liefert eine View bei jeder Abfrage etwas anderes (`now()`, `string_agg` ohne `ORDER BY`, Summen von Gleitkommazahlen in einem parallelen Plan), meldet das Feld „changed or deleted in the meantime“.
+  - **Grosse Tabellen ohne Primärschlüssel:** Dort durchsucht das Nachladen die ganze Tabelle bzw. wertet die View aus, ohne Index. „Cancel“ im Feld schliesst nur die Anzeige; die Abfrage läuft zu Ende und belegt so lange eine der drei Verbindungen des Pools. Andere Anfragen warten dann und scheitern nach 15 s.
+  - **MD5:** Der Hash zum Vergleichen ist `md5()`. Auf einem Server im FIPS-Modus fehlt diese Funktion; dort lassen sich gekürzte Werte nicht nachladen.
+  - **„Set NULL“** auf einer gekürzten Zelle lädt den vollständigen Wert, obwohl nur sein Hash gebraucht wird. Danach ist er für die Seite gemerkt.
 - Symbole weiterer Dateitypen (35): Sie folgen nur dem Namen. `pom.xml` trägt überall das „m“ von Maven; IntelliJ zeigt
   es nur für die Datei eines eingelesenen Maven-Projekts, etwa nicht für eine `pom.xml` unter `src/test/resources`.
   `package.json` trägt die Klammern von JSON; IntelliJ Ultimate und WebStorm zeigen dafür das Symbol von npm
