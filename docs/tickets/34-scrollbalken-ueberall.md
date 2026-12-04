@@ -70,22 +70,22 @@ Auf drei Rückfragen hat der Nutzer so geantwortet:
 
 ## Akzeptanzkriterien
 
-- [ ] **Projektbaum:** Ein Playwright-Test im Testmodus prüft den Projektbaum mit so vielen Einträgen, dass er scrollt:
+- [x] **Projektbaum:** Ein Playwright-Test im Testmodus prüft den Projektbaum mit so vielen Einträgen, dass er scrollt:
   - die Kapsel ist 9 px breit;
   - der Radius ist mindestens die halbe Breite;
   - keine sichtbare Spur;
   - die Farben in Ruhe und beim Darüberfahren;
   - der Schieber ist ohne Scrollen sichtbar;
   - Ziehen scrollt den Baum.
-- [ ] **Code-Bereich:** Ein Playwright-Test prüft, dass die Kapsel in Ruhe (während des Scrollens) und beim Darüberfahren 9 px breit ist. Die bestehenden Tests aus Ticket 28 sind angepasst; Ausblenden, Streifen und Markierungen funktionieren weiter.
-- [ ] **Weitere Orte:** Je eine Prüfung der Breite und der Farbe in Ruhe:
+- [x] **Code-Bereich:** Ein Playwright-Test prüft, dass die Kapsel in Ruhe (während des Scrollens) und beim Darüberfahren 9 px breit ist. Die bestehenden Tests aus Ticket 28 sind angepasst; Ausblenden, Streifen und Markierungen funktionieren weiter.
+- [x] **Weitere Orte:** Je eine Prüfung der Breite und der Farbe in Ruhe:
   - im Terminal;
   - im Git-Log oder in der Änderungsansicht;
   - in der Markdown-Vorschau;
   - in einem Suchfenster („Go to File“ oder „Find in Files“).
-- [ ] **Eine Stelle für die Werte:** Ein Einheitstest prüft, dass die Werte nur an der zentralen Stelle stehen, also keine festen Farben oder Breiten für Scrollbalken anderswo in `app.css`.
+- [x] **Eine Stelle für die Werte:** Ein Einheitstest prüft, dass die Werte nur an der zentralen Stelle stehen, also keine festen Farben oder Breiten für Scrollbalken anderswo in `app.css`.
 - [ ] **Bilder:** Die Bilder des eingebauten Stands wurden dem Nutzer gezeigt; Rückmeldungen sind eingearbeitet oder als neue Tickets erfasst.
-- [ ] **Läufe:** `npm run typecheck`, `npm test` und `npm run test:ui` sind grün.
+- [x] **Läufe:** `npm run typecheck`, `npm test` und `npm run test:ui` sind grün.
 
 ## Abnahme von Hand
 
@@ -150,3 +150,29 @@ Auf drei Rückfragen hat der Nutzer so geantwortet:
   - Beim Darüberfahren werden die Balken von Chromium nur heller, wenn die Maus auf der Kapsel selbst steht. Bei Monaco und im Terminal genügt der Balken; Chromium kann die Kapsel nicht nach dem Darüberfahren über den Balken gestalten. In den Editoren ist das seit Ticket 28 so festgelegt.
   - Die Terminal-Tabs scrollen nie waagrecht, auch nicht mit 30 Terminals: Die Tabs schrumpfen, ihre Titel brechen um („Local“ / „(2)“), und schliesslich wird die Leiste breiter als die Kopfzeile und schiebt sie aus dem Fenster. Das kommt nicht aus diesem Ticket (es hat dort nur `scrollbar-width: thin` entfernt, das die Breite nicht ändert); einen Balken gibt es dort deshalb nicht zu sehen. Beobachtet in den Aufnahmen; kein eigenes Ticket ohne Entscheidung des Nutzers.
 - **Bilder des eingebauten Stands:** `entwuerfe/34-scrollbalken/index.html` (nicht versioniert), aufgenommen mit dem Skript daneben (`aufnahmen/`). Zu sehen sind eine Übersicht sowie Code-Bereich, Projektbaum, Änderungsansicht, Terminal und Markdown-Vorschau, jeweils in Ruhe und beim Darüberfahren. Dazu kommen der waagrechte Balken im Code-Bereich, „Go to File“ und Monacos Vorschlagsliste.
+- **Testläufe (2026-12-04, nacheinander, allein auf dem Rechner):** `npm run typecheck` sauber; `npm test` 64 Dateien, 596 Tests grün; `npm run test:ui` 32 Dateien, 114 Tests grün (582 s), keine Meldung der Schlussprüfung.
+
+## Review
+
+Ein zweiter Agent hat den Branch gegen Ticket, Spezifikation, Spielregeln und Ticket 28 geprüft, nur lesend; keine Muss-Befunde.
+
+Eingearbeitet:
+- **Radius im Test** (sollte behoben werden): Der Test des Projektbaums prüfte nur „gerundet“ (oberste Zeile schmaler als die Mitte), nicht „Radius mindestens die halbe Breite“; eine Kapsel mit Radius 3 px wäre grün gewesen. Jetzt misst er den Radius an der fehlenden Fläche oben und den Abstand zum oberen Ende (siehe Umsetzung, Tests).
+- **Enden der Kapsel von Chromium:** Mit 2 px Rand oben und unten, aber 1 px an den Seiten waren die Enden elliptisch (innen 4,5 × 3,5 px statt halbrund). Jetzt ist der Rand ringsum 1 px, den Rest des Abstands zu den Enden gibt die Spur mit ihrem Aussenabstand. Der Vorschlag des Reviews (Radius je Richtung mit `calc()`) hätte der Regel aus Ticket 25 widersprochen, dass Radien nur Variablen nutzen.
+- **Schmale Balken in Monaco:** In Balken unter 10 px (Fehlerfenster mit F8, 6 px) wird die Kapsel schmaler statt links abgeschnitten.
+- **Toleranz der Bildtests:** weniger als ein Gerätepixel statt höchstens eines; bei 100 % gehen 8 oder 10 px nicht mehr durch.
+- **`test/support/pixels.ts`:** Bildpunkte ausserhalb des Bildes werfen; ein Massstab ohne passenden Ausschnitt bricht mit klarer Meldung ab; Einheitstest für den Decoder mit allen fünf Filtern (`test/renderer/pixels.test.ts`); Umrechnung von Hex in RGB als eigene Hilfe (`rgbOf`); ein voll durchsichtiger Hintergrund mit Farbe gilt nicht mehr als deckend.
+- **Inline-Stile:** Der Einheitstest prüft auch die Komponenten und tokens.css auf `scrollbar-width`, `scrollbar-color` und `::-webkit-scrollbar`.
+- **Warnung im Terminal:** Lässt sich der Balken nicht stehen lassen (xterm.js ohne die erwarteten Felder), steht eine Warnung in der Konsole.
+- **Doku:** Die Begründung „Willkommensfenster ohne Monaco“ war falsch (es gibt ein Bündel, Monaco wird in jedem Fenster geladen); die Werte stehen in `main.tsx`, weil sie für alle Scrollbalken gelten. Spezifikation: Monacos Listen haben 10 px Greiffläche; Kontextmenü als Grenze.
+- Kleinigkeiten: geschütztes Leerzeichen in einem regulären Ausdruck als ` ` geschrieben, Kommentar in `scrollbars.test.ts` umbrochen.
+
+Bewusst nicht geändert:
+- **Monacos Vorschlags- und Hover-Listen blenden weiter aus** (sollte behoben werden, laut Review gegen den Wortlaut unter „Verhalten“, das nur die Editoren ausnimmt). Sie gehören zum Code-Bereich, für den der Nutzer das Ausblenden behalten wollte. Ein Umbau nur mit CSS hielte den Balken zudem nicht zuverlässig stehen: Monaco unterscheidet „nicht gebraucht“ und „noch nie gezeigt“ nicht an den Klassen. Die Bilder zeigen die Vorschlagsliste; der Nutzer entscheidet.
+- **Kontextmenü von Monaco** (Shadow DOM) und **Darüberfahren** (bei Chromium nur auf der Kapsel): als bekannte Grenzen unter „Umsetzung“.
+- **Terminal-Tabs mit Überlauf:** Mit 15 und 30 Terminals aufgenommen. Die Leiste scrollt nie (siehe bekannte Grenzen), also erscheint dort auch kein Balken, der die Tabs verschieben könnte.
+- Die Nebenbemerkung zu `test/ui/terminal.test.ts` trifft nicht zu: Dort steht ein geschütztes Leerzeichen im regulären Ausdruck, kein normales.
+
+Testläufe nach dem Review (2026-12-04, nacheinander, allein auf dem Rechner):
+- `npm run typecheck`: sauber. `npm test`: 65 Dateien, 601 Tests grün.
+- `npm run test:ui`: 32 Dateien, 114 Tests grün (501 s).
