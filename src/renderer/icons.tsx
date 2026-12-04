@@ -179,8 +179,9 @@ export function JavaKindIcon({ kind }: { kind: JavaKind }) {
 // gezeichnet. Die Farben kommen nur aus den Design-Variablen `--filetype-*` in tokens.css; wie bei Java übernehmen die
 // Symbole nicht die Textfarbe, damit eine Git-Farbe nur den Namen färbt.
 
-// Buchstaben auf einer Fläche (JS, TS, CSS) als Mittellinien mit geraden Enden wie in einer Schrift: Stämme und Balken
-// liegen bei 100 % auf ganzen Pixeln, die Masse folgen den Symbolen von IntelliJ (Buchstaben 6 px hoch, Strich 1 px).
+// Buchstaben auf einer Fläche (JS, TS, CSS) als Mittellinien mit geraden Enden wie in einer Schrift; die Masse folgen den
+// Symbolen von IntelliJ. In JS und TS sind sie 6 px hoch mit Strich 1 px, Stämme und Balken liegen bei 100 % auf ganzen
+// Pixeln. „CSS“ ist schmaler und etwas kräftiger (Strich 1,1 px) und liegt deshalb nicht genau auf dem Raster.
 
 /** Das „S“ in „JS“ und „TS“, rechts von x = 8,5. */
 const LETTER_S =

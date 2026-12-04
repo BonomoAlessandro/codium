@@ -55,8 +55,9 @@ export function fileTypeOf(nameOrPath: string): FileType | undefined {
   const name = nameOrPath.slice(Math.max(nameOrPath.lastIndexOf('/'), nameOrPath.lastIndexOf('\\')) + 1).toLowerCase();
   const byName = BY_NAME.get(name);
   if (byName) return byName;
-  // Ein Punkt nur am Anfang ist keine Endung: `.md` allein ist eine Datei ohne Endung.
+  // Die Endung steht nach dem letzten Punkt, auch wenn er am Anfang steht: `.md` allein ist Markdown, wie in IntelliJ
+  // (`FileUtilRt.getExtension`) und wie im Editor (Färbung, Vorschau). Namen wie `.env` haben keine bekannte Endung.
   const dot = name.lastIndexOf('.');
-  if (dot <= 0) return undefined;
+  if (dot < 0) return undefined;
   return BY_EXTENSION.get(name.slice(dot + 1));
 }

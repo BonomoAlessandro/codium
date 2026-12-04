@@ -7,7 +7,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { FileTypeSymbol } from '../../src/renderer/icons';
-import { PlainFileIcon } from '../../src/renderer/project/FileTypeIcon';
+import { NonJavaFileIcon } from '../../src/renderer/project/FileTypeIcon';
 import { FILE_TYPES, fileTypeOf, type FileType } from '../../src/renderer/project/fileTypes';
 
 const tokens = fs.readFileSync(path.resolve(__dirname, '..', '..', 'src', 'renderer', 'styles', 'tokens.css'), 'utf8');
@@ -60,13 +60,19 @@ describe('Dateityp nach dem Namen', () => {
   });
 
   it('Dateien ohne Endung und mit anderer Endung behalten das allgemeine Symbol', () => {
-    for (const name of ['LICENSE', 'Makefile', 'Dockerfile', 'README', 'README.', '.md', '.json', 'notes.txt', 'data.json.bak', 'pom.xml.orig', '.gitignore.bak', 'App.jsxx', 'x.js~']) {
+    for (const name of ['LICENSE', 'Makefile', 'Dockerfile', 'README', 'README.', '.env', '.eslintrc', 'notes.txt', 'data.json.bak', 'pom.xml.orig', '.gitignore.bak', 'App.jsxx', 'x.js~']) {
       expect(fileTypeOf(name), name).toBeUndefined();
     }
     // Andere Ignore-Dateien und Namen, die nur ähnlich heissen, gehören nicht dazu.
     expect(fileTypeOf('.dockerignore')).toBeUndefined();
     expect(fileTypeOf('my-pom.xml')).toBe('xml');
     expect(fileTypeOf('.eslintrc.json')).toBe('json');
+  });
+
+  it('nimmt die Endung nach dem letzten Punkt, auch am Anfang, wie IntelliJ und der Editor', () => {
+    expect(fileTypeOf('.md')).toBe('markdown');
+    expect(fileTypeOf('.json')).toBe('json');
+    expect(fileTypeOf('C:\\shop\\.MARKDOWN')).toBe('markdown');
   });
 
   it('kennt keine Namen aus dem Prototyp von Object', () => {
@@ -80,11 +86,11 @@ describe('Dateityp nach dem Namen', () => {
     expect(fileTypeOf('OrderService.JAVA')).toBeUndefined();
     // Ausserhalb von Java: das Symbol des Typs oder das allgemeine Dateisymbol. (Das Java-Symbol in den Listen setzt
     // FileTypeIcon mit dem Zwischenspeicher der Arten; das prüfen test/ui/javaSymbols.test.ts und fileTypeSymbols.test.ts.)
-    const plain = renderToStaticMarkup(createElement(PlainFileIcon, { name: 'notes.txt' }));
+    const plain = renderToStaticMarkup(createElement(NonJavaFileIcon, { name: 'notes.txt' }));
     expect(plain).not.toContain('data-file-type');
     expect(plain).not.toContain('data-java-kind');
-    expect(renderToStaticMarkup(createElement(PlainFileIcon, { name: 'README.md' }))).toContain('data-file-type="markdown"');
-    expect(renderToStaticMarkup(createElement(PlainFileIcon, { name: 'LICENSE' }))).toBe(plain);
+    expect(renderToStaticMarkup(createElement(NonJavaFileIcon, { name: 'README.md' }))).toContain('data-file-type="markdown"');
+    expect(renderToStaticMarkup(createElement(NonJavaFileIcon, { name: 'LICENSE' }))).toBe(plain);
   });
 });
 

@@ -126,6 +126,8 @@ describe('Symbole der Dateitypen', () => {
   it('zeigt im Baum je Typ sein Symbol und den vollen Namen samt Endung; Git-Farbe nur am Namen', async () => {
     const { codium, page } = await launch(setup());
     await withApp(codium, async () => {
+      // Die Ordner werden nebeneinander gelesen; erst wenn jeder seine Zeilen hat, ist der Baum vollständig.
+      for (const name of ['GUIDE.markdown', 'application.yml', 'OrderService.java']) await item(page, name).waitFor();
       for (const [name, type] of Object.entries(TYPED)) {
         const row = item(page, name);
         expect(await typeOf(row), name).toBe(type);
@@ -156,10 +158,11 @@ describe('Symbole der Dateitypen', () => {
       expect(await added.locator('.file-tree-name').evaluate((el) => getComputedStyle(el).color)).toBe('rgb(232, 143, 137)');
       expect(await iconColor(added, 'stroke')).toBe('rgb(181, 137, 236)');
 
-      // Auch auf der ausgewählten Zeile.
-      await item(page, 'package.json').click();
-      await expect.poll(() => item(page, 'package.json').getAttribute('aria-selected')).toBe('true');
-      expect(await iconColor(item(page, 'package.json'), 'stroke')).toBe('rgb(181, 137, 236)');
+      // Auch auf der ausgewählten Zeile: der Name blau, das Symbol gelb.
+      await changed.click();
+      await expect.poll(() => changed.getAttribute('aria-selected')).toBe('true');
+      expect(await changed.locator('.file-tree-name').evaluate((el) => getComputedStyle(el).color)).toBe('rgb(112, 174, 255)');
+      expect(await iconColor(changed, 'fill')).toBe('rgb(242, 197, 92)');
     });
   });
 
@@ -195,6 +198,8 @@ describe('Symbole der Dateitypen', () => {
       const popup = page.getByRole('dialog', { name: 'Recent Files' });
       await popup.waitFor();
       const option = (name: string) => popup.getByRole('option', { name, exact: true });
+      // Die Liste kommt erst nach dem Öffnen vom Kern.
+      await option('package.json').waitFor();
       for (const [name, type] of [
         ['package.json', 'json'],
         ['App.jsx', 'jsx'],

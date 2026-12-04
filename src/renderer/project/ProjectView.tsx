@@ -14,6 +14,8 @@
 // - Java-Dateien tragen das Symbol der Art ihres obersten Typs und erscheinen ohne `.java`, sobald der Kern die Art
 //   bestimmt hat (Ticket 32, javaKinds.ts); vorher mit vollem Namen und dem allgemeinen Symbol. Angefragt wird je
 //   gelesenem Ordner. Der volle Name bleibt im Tooltip, für Screenreader, in den Dialogen und beim Sortieren.
+// - Andere Dateien tragen das Symbol ihres Typs, etwa JSON, JavaScript, JSX oder Markdown, und behalten ihre Endung
+//   (Ticket 35, fileTypes.ts); Dateien ohne bekannten Typ das allgemeine Symbol.
 
 import {
   useCallback,
@@ -54,7 +56,7 @@ import type { Notify } from '../Notices';
 import { useAsk, useAskText } from '../popup/Dialogs';
 import { Menu, type MenuEntry } from '../popup/Menu';
 import { baseName, isSameOrInside, parentPath, pathKey, relativeLabel } from './filePaths';
-import { PlainFileIcon } from './FileTypeIcon';
+import { NonJavaFileIcon } from './FileTypeIcon';
 import { isJavaFileName, treeName, useJavaKinds } from './javaKinds';
 import {
   collapseFolder,
@@ -913,7 +915,7 @@ export function ProjectView({ api, project, notify, onHide, onOpenFile, openedFi
                     {row.isDirectory && <ChevronRightIcon />}
                   </span>
                   <span className={row.isDirectory ? 'file-tree-icon folder' : 'file-tree-icon'}>
-                    {row.blockedLink ? <LinkIcon /> : row.isDirectory ? <FolderIcon /> : isJava ? <JavaKindIcon kind={javaKind ?? 'java'} /> : <PlainFileIcon name={row.name} />}
+                    {row.blockedLink ? <LinkIcon /> : row.isDirectory ? <FolderIcon /> : isJava ? <JavaKindIcon kind={javaKind ?? 'java'} /> : <NonJavaFileIcon name={row.name} />}
                   </span>
                   <span className={row.isRoot ? 'file-tree-name root' : 'file-tree-name'}>{isJava ? treeName(row.name, javaKind) : row.name}</span>
                   {row.isRoot && <span className="file-tree-detail">{row.path}</span>}

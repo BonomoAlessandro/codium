@@ -87,6 +87,11 @@ erklären die Hintergründe.
   verschiedenen Java-Dateien in einer Sitzung meldet der Kern Änderungen an den am längsten nicht angefragten nicht
   mehr; deren Symbol stimmt dann erst nach dem nächsten Öffnen des Fensters. Links merkt der Kern nicht (ändert sich nur das
   Ziel, bleibt das Symbol); eine gesperrte Datei ist „Java-Datei“, bis sie sich ändert.
+- Symbole weiterer Dateitypen (35): Sie folgen nur dem Namen. `pom.xml` trägt überall das „m“ von Maven; IntelliJ zeigt
+  es nur für die Datei eines eingelesenen Maven-Projekts, etwa nicht für eine `pom.xml` unter `src/test/resources`.
+  `package.json` trägt die Klammern von JSON; IntelliJ Ultimate und WebStorm zeigen dafür das Symbol von npm
+  (`expui/fileTypes/npm` im JavaScript-Plugin), das Codium nicht hat (möglicher Folgepunkt). Dokument-, Vergleichs- und
+  Tabellen-Tabs behalten das allgemeine Symbol, wie bei den Java-Symbolen.
 - Solange ein Popup offen ist, ist die Kopfzeile keine Zieh-Fläche: Der erste Klick auf sie schliesst nur, erst der
   nächste verschiebt das Fenster (33). Suchfenster und das Popup eines Änderungsblocks schliessen bei Fokusverlust des
   Fensters nicht, nur bei einem Klick daneben; das Branch-Dropdown und die Menüs schon (33). Den echten Fokusverlust und

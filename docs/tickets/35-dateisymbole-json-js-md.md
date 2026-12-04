@@ -102,26 +102,26 @@ Vorgelegt wurde die Seite `entwuerfe/35-dateisymbole/index.html`. Zu sehen waren
 
 ## Umsetzung (Agent, 2026-12-04)
 
-- **Zuordnung:** `fileTypeOf(name)` in `src/renderer/project/fileTypes.ts`, eine reine Funktion. Sie nimmt den letzten Teil eines Pfads (beide Trennzeichen) und schreibt ihn klein. Zuerst gelten ganze Namen (`pom.xml` geht `.xml` vor, `.gitignore`), dann die Endung nach dem letzten Punkt. Ein Punkt nur am Anfang ist keine Endung (`.md` allein, `.json` allein). Nachgeschlagen wird in `Map`s, damit Namen wie `constructor` keinen Eintrag aus dem Prototyp von Object treffen; das fand der Einheitstest, mit einem Objekt wäre das Symbol dabei abgestürzt. Java gehört nicht dazu, dort bleibt Ticket 32.
-- **Symbole:** `FileTypeSymbol` in `src/renderer/icons.tsx`, Klasse `file-type-icon` und `data-file-type`. Gezeichnet ist alles selbst, meist als Linien. Die Farben kommen nur aus den Design-Variablen `--filetype-*` in `tokens.css`: Linie oder Fläche je Typ, dazu `-text` für Schrift auf einer Fläche und `-fill` für eine Fläche hinter einer Linie. Wie bei Java übernehmen die Symbole nicht die Textfarbe; eine Git-Farbe färbt so nur den Namen.
+- **Zuordnung:** `fileTypeOf(name)` in `src/renderer/project/fileTypes.ts`, eine reine Funktion. Sie nimmt den letzten Teil eines Pfads (beide Trennzeichen) und schreibt ihn klein. Zuerst gelten ganze Namen (`pom.xml` geht `.xml` vor, `.gitignore`), dann die Endung nach dem letzten Punkt, auch wenn er am Anfang steht: `.md` allein ist Markdown, wie in IntelliJ (`FileUtilRt.getExtension`) und wie im Editor von Codium (seit dem Review). Nachgeschlagen wird in `Map`s, damit Namen wie `constructor` keinen Eintrag aus dem Prototyp von Object treffen; das fand der Einheitstest, mit einem Objekt wäre das Symbol dabei abgestürzt. Java gehört nicht dazu, dort bleibt Ticket 32.
+- **Symbole:** `FileTypeSymbol` in `src/renderer/icons.tsx`, Klasse `file-type-icon` und `data-file-type`. Gezeichnet ist alles selbst, meist als Linien. Die Buchstaben in JS, TS und CSS sind Linien mit geraden Enden; in JS und TS liegen Stämme und Balken bei 100 % auf ganzen Pixeln, „CSS“ ist schmaler und mit Strich 1,1 etwas kräftiger, wie in IntelliJ. Die Farben kommen nur aus den Design-Variablen `--filetype-*` in `tokens.css`: Linie oder Fläche je Typ, dazu `-text` für Schrift auf einer Fläche und `-fill` für eine Fläche hinter einer Linie. Wie bei Java übernehmen die Symbole nicht die Textfarbe; eine Git-Farbe färbt so nur den Namen.
 - **Orte:**
-  - Im Baum zeichnet `ProjectView` für Dateien ausser Java `PlainFileIcon`, also das Symbol des Typs oder das allgemeine Dateisymbol. Der Name bleibt ganz.
+  - Im Baum zeichnet `ProjectView` für Dateien ausser Java `NonJavaFileIcon`, also das Symbol des Typs oder das allgemeine Dateisymbol. Der Name bleibt ganz.
   - In den Listen gilt `FileTypeIcon`: Datei-Tabs, „Recent Files“ und „Go to File“.
-  - Andere Listen (Änderungsansicht, Trefferlisten in „Find“) behalten das allgemeine Symbol, wie bei Ticket 32.
+  - Andere Listen (Änderungsansicht, Trefferlisten in „Find“) behalten das allgemeine Symbol, wie bei Ticket 32. Ebenso Dokument-Tabs (etwa das README von Codium über „Open README“), Vergleichs- und Tabellen-Tabs sowie Klassen aus Bibliotheken (seit dem Review festgehalten).
 - **Spezifikation nachgeführt:** User Story 25; „Oberfläche“, Design (Symbole weiterer Dateitypen); „Dateien, Dateiüberwachung und Suche“ (weitere Dateitypen im Baum).
 
 ### Tests
 
-- **Einheitstests:** `test/renderer/fileTypes.test.ts`, 9 Tests.
+- **Einheitstests:** `test/renderer/fileTypes.test.ts`, 10 Tests.
   - Zuordnung aller Endungen und Namen.
   - Gross- und Kleinschreibung, Pfade mit beiden Trennzeichen und mit Punkt im Ordner.
-  - Dateien ohne Endung oder mit anderer Endung.
+  - Dateien ohne Endung oder mit anderer Endung; die Endung nach einem Punkt am Anfang (`.md`).
   - Namen aus dem Prototyp von Object.
   - Java bleibt bei Ticket 32.
   - Je Typ ein eigenes Symbol nur mit seinen Variablen; die Buchstaben mit geraden Enden auf ganzen Pixeln.
   - Die Werte in `tokens.css`, ohne weitere Variablen.
 - **Oberfläche:** `test/ui/fileTypeSymbols.test.ts`, 4 Tests.
-  - Baum: jeder Typ mit Symbol und vollem Namen samt Endung, das allgemeine Symbol für `LICENSE` und `notes.txt`, Java mit dem Symbol der Art. Die Farben der Symbole. Die Git-Farbe nur am Namen (geändert und nicht versioniert), auch auf der ausgewählten Zeile.
+  - Baum: jeder Typ mit Symbol und vollem Namen samt Endung, das allgemeine Symbol für `LICENSE` und `notes.txt`, Java mit dem Symbol der Art. Die Farben der Symbole. Die Git-Farbe nur am Namen (geändert und nicht versioniert), auch auf der ausgewählten Zeile einer geänderten Datei.
   - Je ein Test für Datei-Tabs (mit der Git-Farbe am Titel), „Recent Files“ und „Go to File“.
 - **Gegenproben** (eine Stelle zurückgebaut, der passende Test wird rot):
   - Baum mit dem allgemeinen Symbol: der Test zum Baum wird rot, die drei übrigen bleiben grün.
