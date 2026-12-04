@@ -1,6 +1,6 @@
 # 35 – Symbole für JSON-, JavaScript-, JSX- und Markdown-Dateien wie in IntelliJ
 
-Status: `ready-for-agent` · Typ: HITL
+Status: `erledigt` (2026-12-04) · Typ: HITL
 Blockiert durch: –
 User Stories: ergänzt „Dateibaum“ und „Oberfläche und Werkzeugfenster“ (Stil des neuen IntelliJ)
 Spezifikation: „Oberfläche“ (Design), Dateibaum
@@ -59,16 +59,16 @@ Typ HITL, weil es um Symbole geht. Der Agent legt zuerst Bilder vor, der Nutzer 
 
 ## Akzeptanzkriterien
 
-- [ ] Die Bilder (heute, neu, nach Möglichkeit IntelliJ) wurden dem Nutzer vorgelegt, und seine Entscheidung steht im Ticket.
-- [ ] Ein Einheitstest prüft die Zuordnung von Endung zu Symbol:
+- [x] Die Bilder (heute, neu, nach Möglichkeit IntelliJ) wurden dem Nutzer vorgelegt, und seine Entscheidung steht im Ticket.
+- [x] Ein Einheitstest prüft die Zuordnung von Endung zu Symbol:
   - `.json`, `.js`, `.mjs`, `.cjs`, `.jsx`, `.md`, `.markdown` und die freigegebenen weiteren Typen;
   - Gross- und Kleinschreibung, etwa `README.MD`;
   - Dateien ohne Endung;
   - Java bleibt bei den Symbolen aus Ticket 32.
-- [ ] Ein Playwright-Test im Testmodus prüft im Baum je eine `.json`-, `.js`-, `.jsx`- und `.md`-Datei mit ihrem Symbol und vollem Namen samt Endung.
-- [ ] Je ein Test für Tabs, „Recent Files“ und „Go to File“, soweit freigegeben.
-- [ ] Die Farben der Symbole stehen als Design-Variablen in `tokens.css`.
-- [ ] `npm run typecheck`, `npm test` und `npm run test:ui` sind grün.
+- [x] Ein Playwright-Test im Testmodus prüft im Baum je eine `.json`-, `.js`-, `.jsx`- und `.md`-Datei mit ihrem Symbol und vollem Namen samt Endung.
+- [x] Je ein Test für Tabs, „Recent Files“ und „Go to File“, soweit freigegeben.
+- [x] Die Farben der Symbole stehen als Design-Variablen in `tokens.css`.
+- [x] `npm run typecheck`, `npm test` und `npm run test:ui` sind grün.
 
 ## Abnahme von Hand
 
@@ -128,6 +128,37 @@ Vorgelegt wurde die Seite `entwuerfe/35-dateisymbole/index.html`. Zu sehen waren
   - Listen mit dem allgemeinen Symbol: die drei Tests zu Tabs, „Recent Files“ und „Go to File“ werden rot.
   - Nachschlagen in einem Objekt statt einer `Map`: der Einheitstest zum Prototyp wird rot.
 
+
+### Testläufe (2026-12-04, nacheinander, allein auf dem Rechner)
+
+- `npm run typecheck`: sauber, vor und nach dem Review.
+- `npm run test:ui` vor dem Review (ab 13:27): 33 Dateien, 118 Tests grün, 522 s.
+- `npm test` nach dem Review (ab 13:36): 66 Dateien, 611 Tests grün.
+- `npm run test:ui` nach dem Review (ab 13:38): 33 Dateien, 118 Tests grün, 469 s. Keine Meldung der Schlussprüfung.
+- **Bilder:** Die Aufnahmen lagen unversioniert unter `entwuerfe/35-dateisymbole/`: Symbole einzeln, Schrift vergrössert, Baum, Tabs, „Recent Files“ und „Go to File“, heute und neu. Der Nutzer hat sie nach der Überarbeitung der Schrift freigegeben. Nach dem Abschluss wurde der Ordner gelöscht, ebenso die Aufnahme- und Vergleichsskripte.
+
+## Review
+
+Ein zweiter Agent hat den Branch gegen Ticket, Entscheidung des Nutzers, Spezifikation, Spielregeln und die Vorlage aus Ticket 32 geprüft. Befunde zum Beheben gab es keine. Eingearbeitet sind:
+
+- **Tests ohne Wackeln:**
+  - „Recent Files“ prüfte die Liste sofort nach dem Öffnen; sie kommt aber erst danach vom Kern. Jetzt wartet der Test auf den ersten Eintrag.
+  - Der Baum-Test wartet auf eine Zeile in jedem Ordner, weil die Ordner nebeneinander gelesen werden.
+- **`.md` allein ist Markdown:** Vorher galt ein Punkt nur am Anfang nicht als Endung. IntelliJ nimmt die Endung nach dem letzten Punkt, und der Editor von Codium färbt `.md` als Markdown und bietet die Vorschau. Jetzt gilt dasselbe für das Symbol. Ein Einheitstest kam dazu; `.env` und `.eslintrc` bleiben ohne Typ.
+- **Aussage zum Pixelraster:** Kommentar, Spezifikation und Ticket sagten, auch „CSS“ liege auf ganzen Pixeln. Das stimmt nur für JS und TS; „CSS“ ist mit Strich 1,1 schmaler gezeichnet, wie freigegeben. Die Aussage ist nachgeführt, die Zeichnung bleibt.
+- **Git-Farbe auf der Auswahl:** Der Test wählte `package.json`, eine Datei ohne Git-Zustand. Jetzt wählt er die geänderte `app.js` und prüft auf der Auswahl beide: Name blau, Symbol gelb.
+- **Namen und Kommentare:** `PlainFileIcon` heisst `NonJavaFileIcon`, weil es auch Symbole von Typen zeichnet. Die Köpfe von `FileTypeIcon.tsx` und `ProjectView.tsx` sind nachgeführt.
+- **Grenzen** in `offene-punkte.md` unter „Bekannte Grenzen“:
+  - `pom.xml` trägt überall das „m“ von Maven, IntelliJ nur in einem eingelesenen Maven-Projekt.
+  - `package.json` trägt die Klammern von JSON, IntelliJ Ultimate das Symbol von npm. Das ist ein möglicher Folgepunkt; das Symbol steht in der Symbolliste von JetBrains, im Satz `JavaScriptLanguageIcons`.
+- **Ausnahmen festgehalten:** Dokument-, Vergleichs- und Tabellen-Tabs behalten das allgemeine Symbol, wie bei Ticket 32. Das steht jetzt im Ticket und in der Spezifikation.
+- **Farbwerte** bei Markdown, TypeScript und `pom.xml` in der Spezifikation ergänzt.
+
+Zur Kenntnis, ohne Änderung:
+- Das CSS-Feld (`#663399`) hebt sich von der fokussierten Auswahl kaum ab.
+- Die Fläche des `.gitignore`-Symbols hat dieselbe Farbe wie die nicht fokussierte Auswahl.
+
+Beides ist wie in IntelliJ, und der Nutzer hat es auf der Auswahl gesehen und freigegeben. Die Prüfliste der Abnahme nennt die Auswahl ausdrücklich.
 
 ## Hinweise
 

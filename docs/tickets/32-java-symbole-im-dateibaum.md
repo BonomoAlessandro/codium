@@ -82,7 +82,7 @@ Typ HITL, weil es um Symbole geht. Der Agent legt zuerst Bilder des Symbolsatzes
 
 ## Ausserhalb des Umfangs
 
-- Symbole für andere Dateitypen (XML, JSON, Markdown, TypeScript, `pom.xml`, Gradle …) und für besondere Ordner (Quellordner, Testordner, Ressourcen). Das kann ein eigenes Ticket werden.
+- Symbole für andere Dateitypen (XML, JSON, Markdown, TypeScript, `pom.xml`, Gradle …) und für besondere Ordner (Quellordner, Testordner, Ressourcen). Das kann ein eigenes Ticket werden. (Die Dateitypen kamen mit Ticket 35, ohne Gradle.)
 - Kompakte Pakete im Baum („com.example.app“ als eine Zeile) und Mitglieder einer Klasse im Baum.
 - Kleine Zusatzzeichen für Sichtbarkeit oder einen Einstiegspunkt mit `main`.
 
