@@ -247,7 +247,8 @@ const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(function 
     const fitAddon = new FitAddon();
     terminal.loadAddon(fitAddon);
     terminal.open(host);
-    keepScrollbarVisible(terminal);
+    // Fehlen die privaten Felder nach einem Update von xterm.js, blendet der Balken wieder aus (terminalScrollbar.ts).
+    if (!keepScrollbarVisible(terminal)) console.warn('Terminal: Scrollbalken blendet aus, xterm.js ohne die erwarteten Felder');
     term.current = terminal;
     fit.current = fitAddon;
     // Kürzel für Werkzeugfenster und Einstellungen gehören der IDE (das Projektfenster nimmt sie in der

@@ -841,8 +841,10 @@ input[type='checkbox']:disabled {
    darf ein Element seinen Balken nur verbergen (etwa die Datei-Tabs), nicht anders gestalten. */
 
 /* Alles ausser Monaco und dem Terminal: die Scrollbalken von Chromium. Sie bleiben sichtbar, solange es etwas zu
-   scrollen gibt. Die Kapsel ist der Schieber selbst; sein durchsichtiger Rand ist der Abstand zu den Seiten und zu den
-   Enden. Chromium wendet diese Regeln nur an, wenn am Element weder scrollbar-width noch scrollbar-color gesetzt ist. */
+   scrollen gibt. Die Kapsel ist der Schieber selbst; sein durchsichtiger Rand ist der Abstand zu den Seiten. Der Rand
+   ist ringsum gleich breit, sonst würden die Enden flacher als halbrund (der innere Radius ist der äussere minus den
+   Rand). Den Rest des Abstands zu den Enden gibt die Spur mit ihrem Aussenabstand. Chromium wendet diese Regeln nur an,
+   wenn am Element weder scrollbar-width noch scrollbar-color gesetzt ist. */
 ::-webkit-scrollbar {
   width: var(--scrollbar-grip);
   height: var(--scrollbar-grip);
@@ -854,27 +856,19 @@ input[type='checkbox']:disabled {
   background: transparent;
 }
 
+::-webkit-scrollbar-track {
+  margin: calc(var(--scrollbar-inset) - (var(--scrollbar-grip) - var(--scrollbar-thumb)) / 2);
+}
+
 ::-webkit-scrollbar-button {
   display: none;
 }
 
 ::-webkit-scrollbar-thumb {
-  border-style: solid;
-  border-color: transparent;
-  border-width: calc((var(--scrollbar-grip) - var(--scrollbar-thumb)) / 2);
+  border: calc((var(--scrollbar-grip) - var(--scrollbar-thumb)) / 2) solid transparent;
   border-radius: var(--radius-pill);
   background-color: var(--scrollbar-color);
   background-clip: padding-box;
-}
-
-::-webkit-scrollbar-thumb:vertical {
-  border-top-width: var(--scrollbar-inset);
-  border-bottom-width: var(--scrollbar-inset);
-}
-
-::-webkit-scrollbar-thumb:horizontal {
-  border-left-width: var(--scrollbar-inset);
-  border-right-width: var(--scrollbar-inset);
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -888,8 +882,10 @@ input[type='checkbox']:disabled {
 /* Monaco (Editoren und die Listen in seinen Vorschlags-, Hover- und Peek-Fenstern) und das Terminal (xterm.js, gebaut
    wie Monaco) zeichnen ihre Scrollbalken selbst. Gezeichnet wird nur die Kapsel (::before), gegriffen wird auf dem
    ganzen Schieber. Die Kapsel liegt rechts bzw. unten im Schieber, mit dem Rand der Greiffläche: Im Rand der Editoren
-   und im Terminal ist der Schieber 11 px breit, die Kapsel also mittig; in Monacos Listen ist er schmaler, und die
-   Kanten liegen trotzdem auf ganzen Pixeln. Den Schieber des Terminals färbt xterm.js durchsichtig (terminalTheme). */
+   und im Terminal ist der Schieber 11 px breit, die Kapsel also mittig; in Monacos Listen ist er 10 px breit, und die
+   Kanten liegen trotzdem auf ganzen Pixeln. Ist ein Schieber schmaler (etwa 6 px im Fenster eines Fehlers, F8), wird
+   die Kapsel schmaler, statt abgeschnitten zu werden. Den Schieber des Terminals färbt xterm.js durchsichtig
+   (terminalTheme). */
 .monaco-editor .monaco-scrollable-element > .scrollbar > .slider,
 .monaco-editor .monaco-scrollable-element > .scrollbar > .slider:hover,
 .monaco-editor .monaco-scrollable-element > .scrollbar > .slider.active {
@@ -910,14 +906,14 @@ input[type='checkbox']:disabled {
   top: var(--scrollbar-inset);
   bottom: var(--scrollbar-inset);
   right: calc((var(--scrollbar-grip) - var(--scrollbar-thumb)) / 2);
-  width: var(--scrollbar-thumb);
+  width: min(var(--scrollbar-thumb), 100% - (var(--scrollbar-grip) - var(--scrollbar-thumb)) / 2);
 }
 
 :is(.monaco-editor .monaco-scrollable-element, .xterm .xterm-scrollable-element) > .scrollbar.horizontal > .slider::before {
   left: var(--scrollbar-inset);
   right: var(--scrollbar-inset);
   bottom: calc((var(--scrollbar-grip) - var(--scrollbar-thumb)) / 2);
-  height: var(--scrollbar-thumb);
+  height: min(var(--scrollbar-thumb), 100% - (var(--scrollbar-grip) - var(--scrollbar-thumb)) / 2);
 }
 
 :is(.monaco-editor .monaco-scrollable-element, .xterm .xterm-scrollable-element) > .scrollbar:hover > .slider::before {

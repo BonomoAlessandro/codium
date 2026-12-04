@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { SCROLLBAR } from '../../src/renderer/editor/theme';
 import { createRepoWithRemote } from '../support/git';
 import { launchCodium, prepareAppState, type LaunchedApp } from '../support/launchApp';
-import { blend, hexColor, near, shoot, type Box } from '../support/pixels';
+import { blend, hexColor, near, rgbOf, shoot, type Box } from '../support/pixels';
 import { useTempDirs } from '../support/tempDir';
 
 const PROJECT = 'Shelves';
@@ -48,11 +48,15 @@ async function nativeBar(locator: Locator): Promise<NativeBar> {
     const r = el.getBoundingClientRect();
     const style = getComputedStyle(el);
     const right = parseFloat(style.borderRightWidth);
-    let background = 'rgba(0, 0, 0, 0)';
-    for (let e: Element | null = el; e && /rgba\(0, 0, 0, 0\)|transparent/.test(background); e = e.parentElement) {
-      background = getComputedStyle(e).backgroundColor;
+    // Der erste deckende Hintergrund ab dem Element (durchsichtige und halb durchsichtige überspringen).
+    let rgb = [0, 0, 0];
+    for (let e: Element | null = el; e; e = e.parentElement) {
+      const parts = (/rgba?\(([^)]+)\)/.exec(getComputedStyle(e).backgroundColor)?.[1] ?? '').split(',').map((v) => parseFloat(v));
+      if (parts.length >= 3 && (parts[3] ?? 1) === 1) {
+        rgb = parts.slice(0, 3);
+        break;
+      }
     }
-    const rgb = (/rgba?\(([^)]+)\)/.exec(background)?.[1] ?? '0,0,0').split(',').map((v) => parseInt(v, 10));
     const x = r.left + el.clientLeft + el.clientWidth;
     return {
       bar: { x, y: r.top + el.clientTop, width: r.right - right - x, height: el.clientHeight },
@@ -69,12 +73,18 @@ async function nativeBar(locator: Locator): Promise<NativeBar> {
 interface Capsule {
   /** Breite der Kapsel in ihrer Mitte (CSS-Pixel), nach Deckung gewichtet: angeschnittene Pixel zählen anteilig. */
   width: number;
+  /**
+   * Radius ihrer Ecken oben (CSS-Pixel), aus der Fläche, die oben an einem Rechteck gleicher Breite fehlt: Zwei Ecken
+   * mit Radius r lassen (2 - π/2) · r² frei, bei einer Kapsel ist r die halbe Breite. Ein elliptisches Ende ergibt das
+   * geometrische Mittel seiner beiden Radien.
+   */
+  radius: number;
+  /** Abstand ihres oberen Endes zum oberen Ende des Balkens (CSS-Pixel). */
+  topGap: number;
   /** Gerätepixel je CSS-Pixel. */
   scale: number;
   /** Farbe in der Mitte der Kapsel. */
   color: [number, number, number];
-  /** Breite der obersten Zeile der Kapsel im Verhältnis zur Mitte; deutlich unter 1 heisst: gerundet. */
-  topRatio: number;
   /** Bildpunkte des Balkens ausserhalb der Kapsel, die nicht wie der Hintergrund aussehen (Spur). */
   trackPixels: number;
   /** Mitte der Kapsel (CSS-Pixel der Seite). */
@@ -84,9 +94,9 @@ interface Capsule {
 /** Wertet das Bild eines senkrechten Balkens aus. `null`, wenn keine Kapsel zu sehen ist. */
 async function capsule(page: Page, bar: NativeBar): Promise<Capsule | null> {
   const shot = await shoot(page, bar.bar);
-  const bg = blend(bar.background, bar.background);
+  const bg = rgbOf(bar.background);
   const differs = (x: number, y: number) => !near(shot.at(x, y), bg, 6);
-  // Spalten des Balkens im Bild (ohne angeschnittene Pixel am Rand).
+  // Spalten und Zeilen des Balkens im Bild (ohne angeschnittene Pixel am Rand).
   const left = Math.ceil((bar.bar.x - shot.origin.x) * shot.scale);
   const right = Math.floor((bar.bar.x + bar.bar.width - shot.origin.x) * shot.scale) - 1;
   const firstRow = Math.ceil((bar.bar.y - shot.origin.y) * shot.scale);
@@ -109,33 +119,49 @@ async function capsule(page: Page, bar: NativeBar): Promise<Capsule | null> {
   // Deckung eines Bildpunkts: 0 wie der Hintergrund, 1 wie die Mitte der Kapsel.
   const sum = (c: readonly number[]) => c[0]! + c[1]! + c[2]!;
   const coverage = (x: number, y: number) => Math.min(1, Math.max(0, (sum(shot.at(x, y)) - sum(bg)) / (sum(color) - sum(bg))));
-  let covered = 0;
-  for (let x = left; x <= right; x++) covered += coverage(x, centerRow);
-  const countAt = (y: number) => {
+  const covered = (y: number) => {
     let n = 0;
-    for (let x = left; x <= right; x++) if (differs(x, y)) n++;
+    for (let x = left; x <= right; x++) n += coverage(x, y);
     return n;
   };
+  // Obere Hälfte: Länge in der Mitte und Fläche, beides nach Deckung (auch die angeschnittenen Zeilen am Ende).
+  const width = covered(centerRow);
+  let length = 0;
+  let area = 0;
+  for (let y = Math.max(firstRow, top - 3); y < centerRow; y++) {
+    length += coverage(middle, y);
+    area += covered(y);
+  }
+  const missing = Math.max(0, width * length - area);
   // Spur: alle Zeilen ausserhalb der Kapsel, ohne die Enden des Balkens, wo die Ecken der Inseln liegen.
   const corner = Math.ceil(12 * shot.scale);
   let trackPixels = 0;
   for (let y = firstRow + corner; y <= lastRow - corner; y++) {
     if (y >= top - 1 && y <= bottom + 1) continue;
-    trackPixels += countAt(y);
+    for (let x = left; x <= right; x++) if (differs(x, y)) trackPixels++;
   }
   return {
-    width: covered / shot.scale,
+    width: width / shot.scale,
+    radius: Math.sqrt(missing / (2 - Math.PI / 2)) / shot.scale,
+    topGap: shot.origin.y + (centerRow - length) / shot.scale - bar.bar.y,
     scale: shot.scale,
     color,
-    topRatio: countAt(top) / countAt(centerRow),
     trackPixels,
     center: { x: shot.origin.x + (middle + 0.5) / shot.scale, y: shot.origin.y + (centerRow + 0.5) / shot.scale },
   };
 }
 
-/** Breite der Kapsel: 9 px, auf ein Gerätepixel genau (bei 150 % sind es 13,5 Gerätepixel; Chromium rundet). */
+/**
+ * Ein Mass in CSS-Pixeln, auf weniger als ein Gerätepixel genau: bei 100 % genau, bei 150 % sind 9 px 13,5 Gerätepixel,
+ * und Chromium zeichnet ganze.
+ */
+function expectPixels(actual: number, wanted: number, scale: number, what: string): void {
+  expect(Math.abs(actual - wanted), `${what}: ${actual.toFixed(2)} px, erwartet ${wanted} px`).toBeLessThan(1 / scale);
+}
+
+/** Breite der Kapsel: 9 px. */
 function expectThumbWidth(c: Capsule, where: string): void {
-  expect(Math.abs(c.width - SCROLLBAR.thumb), `${where}: Kapsel ${c.width.toFixed(2)} px breit`).toBeLessThanOrEqual(1 / c.scale + 0.01);
+  expectPixels(c.width, SCROLLBAR.thumb, c.scale, `${where}: Breite der Kapsel`);
 }
 
 function expectColor(c: Capsule, color: string, background: string, where: string): void {
@@ -167,7 +193,7 @@ async function expectRestingBar(page: Page, locator: Locator, where: string): Pr
   const found = await visibleCapsule(page, locator);
   // Greiffläche 11 px; Chromium legt den Balken auf ganze Gerätepixel, bei einem Element mit gebrochener Lage also bis
   // zu einem Gerätepixel schmaler oder breiter.
-  expect(Math.abs(found.bar.bar.width - SCROLLBAR.grip), `${where}: Greiffläche ${found.bar.bar.width} px`).toBeLessThanOrEqual(1 / found.capsule.scale + 0.01);
+  expectPixels(found.bar.bar.width, SCROLLBAR.grip, found.capsule.scale, `${where}: Greiffläche`);
   expectThumbWidth(found.capsule, where);
   expectColor(found.capsule, SCROLLBAR.color, found.bar.background, where);
   return found;
@@ -232,9 +258,10 @@ describe('Scrollbalken ausserhalb von Monaco (Ticket 34)', () => {
       await page.waitForTimeout(1_500);
       const { bar, capsule: rest } = await expectRestingBar(page, tree, 'Projektbaum');
       expect(bar.scrollTop).toBe(0);
-      // Ganz gerundet: Die oberste Zeile ist deutlich schmaler als die Mitte. Die Regel selbst nutzt --radius-pill
-      // (Einheitstest); hier zählt, dass Chromium sie anwendet.
-      expect(rest.topRatio, 'Projektbaum: Rundung oben').toBeLessThan(0.75);
+      // Ganz gerundet: Der Radius oben ist die halbe Breite, das Ende also halbrund. Nicht gescrollt liegt die Kapsel
+      // mit dem Abstand zu den Enden unter dem oberen Ende des Balkens.
+      expectPixels(rest.radius, SCROLLBAR.thumb / 2, rest.scale, 'Projektbaum: Radius oben');
+      expectPixels(rest.topGap, SCROLLBAR.inset, rest.scale, 'Projektbaum: Abstand zum oberen Ende');
       // Keine sichtbare Spur: Ausserhalb der Kapsel sieht der Balken aus wie der Hintergrund.
       expect(rest.trackPixels, 'Projektbaum: Spur').toBe(0);
 
@@ -294,14 +321,14 @@ describe('Scrollbalken ausserhalb von Monaco (Ticket 34)', () => {
       // Terminal: Solange es nichts zu scrollen gibt, ist kein Balken zu sehen.
       await page.keyboard.press('Alt+F12');
       const rows = page.locator('.terminal-view:not([hidden]) .xterm-rows');
-      await expect.poll(async () => (await rows.innerText()).replace(/ /g, ' '), { timeout: 15_000 }).toMatch(/>\s*$/m);
+      await expect.poll(async () => (await rows.innerText()).replace(/\u00a0/g, ' '), { timeout: 15_000 }).toMatch(/>\s*$/m);
       let term = await terminalBar(page);
       expect(term).not.toBeNull();
       expect(term!.visible).toBe(false);
       // Viel Ausgabe: Der Balken erscheint und bleibt, auch ohne weiteres Scrollen.
       await page.keyboard.type('for /L %i in (1,1,80) do @echo crate %i');
       await page.keyboard.press('Enter');
-      await expect.poll(async () => (await rows.innerText()).replace(/ /g, ' '), { timeout: 15_000 }).toContain('crate 80');
+      await expect.poll(async () => (await rows.innerText()).replace(/\u00a0/g, ' '), { timeout: 15_000 }).toContain('crate 80');
       await page.mouse.move(1, 1);
       await page.waitForTimeout(1_500);
       term = await terminalBar(page);

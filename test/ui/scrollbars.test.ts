@@ -2,8 +2,8 @@
 // immer 9 px breit) in der echten App, mit einer langen Datei in einem Temp-Repository: Kapsel mit den freigegebenen
 // Massen und Farben (senkrecht und waagrecht), Ziehen, Ausblenden, eigener Streifen mit den Markierungen
 // (Git-Änderung, Suchtreffer) und dieselben Scrollbalken in der Vergleichsansicht. Die Scrollbalken ausserhalb von
-// Monaco prüft scrollbarsEverywhere.test.ts. Die Vorschau im Peek prüft typescript.test.ts, die der Projektsuche search.test.ts und den
-// Zelleditor databaseTables.test.ts.
+// Monaco prüft scrollbarsEverywhere.test.ts. Die Vorschau im Peek prüft typescript.test.ts, die der Projektsuche
+// search.test.ts und den Zelleditor databaseTables.test.ts.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';

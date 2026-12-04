@@ -136,4 +136,17 @@ describe('Scrollbalken der App', () => {
     }
     expect(problems).toEqual([]);
   });
+
+  it('auch die Komponenten setzen keine eigenen Scrollbalken (Inline-Stile schalten die Kapsel von Chromium ab)', () => {
+    const root = path.resolve(__dirname, '..', '..', 'src', 'renderer');
+    const files = fs.readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((f) => /\.(tsx?|css)$/.test(f) && !f.endsWith('app.css'));
+    expect(files.length).toBeGreaterThan(20);
+    const problems = files.flatMap((file) =>
+      fs
+        .readFileSync(path.join(root, file), 'utf8')
+        .split(/\r?\n/)
+        .flatMap((line, i) => (/(?<![\w-])scrollbar-(width|color)\s*:|scrollbar(Width|Color)\s*:|::-webkit-scrollbar/.test(line) ? [`${file}:${i + 1}`] : [])),
+    );
+    expect(problems).toEqual([]);
+  });
 });

@@ -90,7 +90,8 @@ export function decodePng(png: Buffer): { width: number; height: number; rgba: U
  */
 export async function shoot(page: Page, clip: Box): Promise<Shot> {
   const scale = await page.evaluate(() => window.devicePixelRatio);
-  const step = [1, 2, 3, 4, 5, 6, 7, 8].find((k) => Math.abs(k * scale - Math.round(k * scale)) < 1e-6) ?? 1;
+  const step = [1, 2, 3, 4, 5, 6, 7, 8].find((k) => Math.abs(k * scale - Math.round(k * scale)) < 1e-6);
+  if (step === undefined) throw new Error(`Massstab ${scale}: Kein Ausschnitt bis 8 CSS-Pixel liegt auf ganzen Gerätepixeln`);
   const x = Math.floor(clip.x / step) * step;
   const y = Math.floor(clip.y / step) * step;
   const aligned = { x, y, width: Math.ceil((clip.x + clip.width) / step) * step - x, height: Math.ceil((clip.y + clip.height) / step) * step - y };
@@ -109,6 +110,9 @@ export async function shoot(page: Page, clip: Box): Promise<Shot> {
       scale,
       origin: { x: aligned.x, y: aligned.y },
       at(px, py) {
+        if (!Number.isInteger(px) || !Number.isInteger(py) || px < 0 || py < 0 || px >= image.width || py >= image.height) {
+          throw new Error(`Bildpunkt (${px}, ${py}) ausserhalb des Bildes (${image.width} × ${image.height})`);
+        }
         const i = (py * image.width + px) * 4;
         return [image.rgba[i]!, image.rgba[i + 1]!, image.rgba[i + 2]!];
       },
@@ -118,11 +122,16 @@ export async function shoot(page: Page, clip: Box): Promise<Shot> {
   }
 }
 
+/** `#rrggbb` (oder `#rrggbbaa`, ohne Deckkraft) als [r, g, b]. */
+export function rgbOf(color: string): [number, number, number] {
+  return [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)) as [number, number, number];
+}
+
 /** `#rrggbbaa` über einer deckenden Fläche `#rrggbb`: die Farbe, die man sieht. */
 export function blend(color: string, background: string): [number, number, number] {
-  const hex = (s: string, i: number) => parseInt(s.slice(i, i + 2), 16);
-  const alpha = color.length > 7 ? hex(color, 7) / 255 : 1;
-  return [1, 3, 5].map((i) => Math.round(hex(background, i) + (hex(color, i) - hex(background, i)) * alpha)) as [number, number, number];
+  const alpha = color.length > 7 ? parseInt(color.slice(7, 9), 16) / 255 : 1;
+  const [fg, bg] = [rgbOf(color), rgbOf(background)];
+  return bg.map((b, i) => Math.round(b + (fg[i]! - b) * alpha)) as [number, number, number];
 }
 
 /** Gleiche Farbe bis auf Rundung (je Kanal höchstens `tolerance` daneben). */

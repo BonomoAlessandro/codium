@@ -3,8 +3,8 @@
 // - Monaco-Editoren (Variante B wie IntelliJ): Monaco meldet jeden neuen Editor, auch die beiden Seiten der
 //   Vergleichsansicht, die Vorschau der Projektsuche, den Zelleditor und die Vorschau im Peek (eingebetteter Editor).
 //   Jeder bekommt dieselben Optionen und blendet die Kapsel beim Scrollen kurz ein.
-// - Die Werte für app.css setzt main.tsx beim Start jedes Fensters (`applyScrollbarVariables`), auch im
-//   Willkommensfenster, das Monaco nicht lädt. Dieses Modul importiert von Monaco nur Typen.
+// - Die Werte für app.css setzt main.tsx beim Start jedes Fensters (`applyScrollbarVariables`), weil sie für alle
+//   Scrollbalken gelten, nicht nur für die von Monaco. Dieses Modul importiert von Monaco nur Typen.
 
 import type { editor } from 'monaco-editor';
 import { SCROLLBAR, editorScrollbarOptions, scrollbarCssVariables } from './theme';
