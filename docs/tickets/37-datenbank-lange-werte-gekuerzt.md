@@ -1,6 +1,6 @@
 # 37 – Datenbank: Lange Werte gekürzt anzeigen, vollständig mit einem Griff
 
-Status: `ready-for-agent` · Typ: AFK
+Status: `erledigt` (2026-12-04) · Typ: AFK
 Blockiert durch: –
 User Stories: 164, 171 (Datenbank), ergänzt 161 (grosse Tabellen laden schnell)
 Spezifikation: „Datenbank“ (Tabelleninhalt, Lange Werte, Bearbeiten)
@@ -52,23 +52,23 @@ Dieses Ticket kam nach Ticket 36 dazu, auf Entscheid des Nutzers zum offenen Pun
 
 ## Akzeptanzkriterien
 
-- [ ] Ein Test gegen das Test-PostgreSQL prüft:
+- [x] Ein Test gegen das Test-PostgreSQL prüft:
   - Ein Wert über der Grenze (Text und jsonb, je einige MB) kommt gekürzt und als gekürzt markiert.
   - Ein Wert unter der Grenze kommt vollständig.
   - NULL, leerer Text und binäre Spalten verhalten sich wie bisher.
-- [ ] Ein Test prüft das Nachladen des vollständigen Werts:
+- [x] Ein Test prüft das Nachladen des vollständigen Werts:
   - für eine Tabelle mit Primärschlüssel;
   - für eine View bzw. eine Tabelle ohne Primärschlüssel nach dem gewählten Weg, samt dem Fall, dass die Zeile nicht eindeutig ist.
-- [ ] Ein Test prüft das Speichern:
+- [x] Ein Test prüft das Speichern:
   - Der im grossen Feld geänderte lange Wert landet vollständig in der Datenbank.
   - Eine Änderung an einer anderen Spalte derselben Zeile lässt den langen Wert unverändert.
   - Eine inzwischen fremd geänderte lange Zelle bricht das Speichern mit klarer Meldung ab.
-- [ ] Ein Playwright-Test im Testmodus prüft:
+- [x] Ein Playwright-Test im Testmodus prüft:
   - Eine gekürzte Zelle zeigt die Markierung.
   - Doppelklick und Tastenkürzel öffnen das grosse Feld mit dem vollständigen Wert.
   - Eine gekürzte Zelle lässt sich nicht in der Zeile bearbeiten.
-- [ ] Die Messung zum Neuzeichnen beim Tippen steht im Ticket, vorher und nachher.
-- [ ] `npm run typecheck`, `npm test` und `npm run test:ui` sind grün.
+- [x] Die Messung zum Neuzeichnen beim Tippen steht im Ticket, vorher und nachher.
+- [x] `npm run typecheck`, `npm test` und `npm run test:ui` sind grün.
 
 ## Abnahme von Hand
 
@@ -204,6 +204,19 @@ IntelliJ zeigt im Data Editor auf Wunsch ein Panel neben der Tabelle, das den We
   - ohne Shift + Enter: die Tests mit Shift + Enter;
   - ein Fehler beim Nachladen nicht im Feld: der Test zu Laden und Fehler;
   - ohne Schutz vor veralteter Auswahl: Das Fenster stürzt ab, der Test dazu wird rot.
+
+### Testläufe (2026-12-04, nacheinander, allein auf dem Rechner)
+
+- `npm run typecheck`: sauber, vor und nach dem Review.
+- Vor dem Review:
+  - `npm test` (ab 14:28): 66 Dateien, 611 Tests grün;
+  - `npm run test:ui` (ab 14:30): 34 Dateien, 121 Tests grün, 555 s.
+- Nach dem Review:
+  - `npm test`: 66 Dateien, 611 Tests grün;
+  - `npm run test:ui` (ab 15:11): 34 Dateien, 123 Tests grün, 549 s;
+  - `npm run test:slow` (ab 15:21): 11 Dateien, 50 Tests grün, 154 s, darunter die 6 neuen und die 6 Tests aus Ticket 21 zur Datenbank.
+- Keine Meldung der Schlussprüfung.
+- Die Mess- und Probeskripte lagen unversioniert im Zwischenspeicher der Sitzung und sind gelöscht.
 
 ## Review
 
