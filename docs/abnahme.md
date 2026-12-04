@@ -182,6 +182,10 @@ Geprüft wird die installierte App (`release\Codium Setup <version>.exe`), ausse
 - [ ] Die Java-Symbole sind bei 100 % und 150 % Skalierung klar, auch auf der Auswahl, und sie passen in den Tabs, in „Recent Files“ und „Go to File“. (32)
 - [ ] Im eigenen Java-Projekt mit Web-Oberfläche: Java-Dateien offen, dann eine `.jsx`- bzw. `.js`-Datei öffnen. Der TypeScript-Server bleibt stabil (keine Meldung „stopped … times“), und Hover, Ctrl + Linksklick, Fehler und Vervollständigung gehen in der `.jsx`-Datei. (36)
 - [ ] Auch nach einem Neustart bleibt er stabil, mit weiterhin offenen Java-Dateien: `tsc.exe` unter Codium im Task-Manager viermal innerhalb von drei Minuten beenden. Codium startet ihn dreimal neu, nach dem vierten Mal kommt die Meldung, und „Restart“ startet ihn wieder; er bleibt danach stabil. In „Show Log“ enden die vier neuen Einträge (Zeitpunkt beachten, die Abstürze aus 0.3.0 stehen weiter darin) mit Exit-Code 1, und keiner zeigt die Panic „ScriptKind must be specified“. Die Sprachfunktionen in den Java-Dateien gehen weiter. (36)
+- [ ] Die Scrollbalken im Projektbaum, in den Werkzeugfenstern, im Terminal, in den Suchfenstern und in der Markdown-Vorschau sehen aus wie im Code-Bereich: gleiche Farbe, 9 px breit, rund, ohne Spur. (34)
+- [ ] Im Code-Bereich ist die Kapsel auch in Ruhe 9 px breit und blendet weiter aus. Ausserhalb bleibt sie sichtbar, solange es etwas zu scrollen gibt. (34)
+- [ ] Die Kapsel lässt sich überall gut greifen; nichts ist abgeschnitten oder verrutscht, etwa rechtsbündige Inhalte, Spalten der Datenbank-Tabellen oder der Graph im Git-Log. (34)
+- [ ] Bei 150 % Skalierung sind die Kapseln scharf. (34)
 
 ## Frischer Rechner bzw. Windows-Benutzer (22)
 

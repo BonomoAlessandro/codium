@@ -51,6 +51,8 @@ Die Scrollbalken ausserhalb von Monaco gehören nicht dazu. Das betrifft:
 
 Will der Nutzer sie ebenfalls angleichen, wird das ein eigenes Ticket. Der Agent nennt in seinem Bericht, wo sie heute anders aussehen.
 
+> **Nachtrag (Ticket 34):** Seit [Ticket 34](34-scrollbalken-ueberall.md) ist die Kapsel auch in Ruhe 9 px breit und wird beim Darüberfahren nur heller, nicht breiter (Wunsch des Nutzers, 2026-11-26). Die Greiffläche ist 11 px breit und schliesst direkt an den Streifen an; der Rand bleibt 16 px. Der waagrechte Balken ist 11 px hoch. Die Werte heissen jetzt `SCROLLBAR` in `theme.ts` und gelten für die ganze App.
+
 ## Entscheidung (Nutzer, 2026-11-25)
 
 Entwürfe: lagen unter `docs/entwuerfe/28-scrollbalken/` (Seite, Bilder, Aufnahmeskript) und sind nach dem Abschluss entfernt, auf Wunsch des Nutzers; zuletzt enthalten in Commit c6523d1. Vorgelegt wurden der heutige Stand und drei Varianten: A (Kapsel über der Übersichtsleiste, immer sichtbar), B (wie IntelliJ: Kapsel und eigener Streifen, Ausblenden) und C (eigener Streifen mit zwei Spuren, immer sichtbar), jeweils in Ruhe, beim Darüberfahren und beim Ziehen, dazu die Vergleichsansicht.
