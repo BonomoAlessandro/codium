@@ -3,6 +3,7 @@
 
 import type { ReactNode } from 'react';
 import type { JavaKind, ToolWindowId } from '../shared/types';
+import type { FileType } from './project/fileTypes';
 
 function Icon({ size = 16, children }: { size?: number; children: ReactNode }) {
   return (
@@ -170,6 +171,128 @@ export function JavaKindIcon({ kind }: { kind: JavaKind }) {
       )}
       <path d={JAVA_GLYPHS[glyph]} stroke={line} strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
     </JavaSvg>
+  );
+}
+
+// ---------- Weitere Dateitypen (Ticket 35) ----------
+// Gestalt und Farben wie die Symbole der Dateitypen im neuen IntelliJ „Dark“ (expui/fileTypes/*_dark.svg), selbst
+// gezeichnet. Die Farben kommen nur aus den Design-Variablen `--filetype-*` in tokens.css; wie bei Java übernehmen die
+// Symbole nicht die Textfarbe, damit eine Git-Farbe nur den Namen färbt.
+
+// Buchstaben auf einer Fläche (JS, TS, CSS) als Mittellinien mit geraden Enden wie in einer Schrift; die Masse folgen den
+// Symbolen von IntelliJ. In JS und TS sind sie 6 px hoch mit Strich 1 px, Stämme und Balken liegen bei 100 % auf ganzen
+// Pixeln. „CSS“ ist schmaler und etwas kräftiger (Strich 1,1 px) und liegt deshalb nicht genau auf dem Raster.
+
+/** Das „S“ in „JS“ und „TS“, rechts von x = 8,5. */
+const LETTER_S =
+  'M12.22 7.61C12.22 6.9 11.6 6.4 10.68 6.4C9.8 6.4 9.16 6.9 9.16 7.62C9.16 8.25 9.6 8.68 10.2 8.8L11.2 8.98C11.9 9.1 12.34 9.6 12.34 10.28C12.34 11.06 11.64 11.59 10.68 11.59C9.72 11.59 9.01 11.06 9.01 10.25';
+/** Das „J“ in „JS“: Stamm von oben, unten nach links umgebogen. */
+const LETTER_J = 'M6.5 6V10.3C6.5 10.98 5.95 11.5 5.27 11.5H4.21';
+/** Das „T“ in „TS“. */
+const LETTER_T = 'M3.13 6.5H7.87M5.5 6.5V12';
+
+/** Das Atom von React für JSX und TSX. */
+function Atom({ color }: { color: string }) {
+  return (
+    <>
+      {[0, 60, -60].map((angle) => (
+        <ellipse key={angle} cx="8" cy="8" rx="6.5" ry="2.5" transform={angle ? `rotate(${angle} 8 8)` : undefined} stroke={color} />
+      ))}
+      <circle cx="8" cy="8" r="1.1" fill={color} />
+    </>
+  );
+}
+
+/** „CSS“ schmal unten rechts: „C“ und zweimal dasselbe „S“, das zweite um 3,38 nach rechts. */
+const LETTERS_CSS =
+  'M5.6 9.18C5.6 8.3 5.2 7.78 4.57 7.78C3.95 7.78 3.55 8.25 3.55 8.95V11.35C3.55 12.03 3.95 12.45 4.57 12.45C5.2 12.45 5.6 12 5.6 11.22' +
+  'M9.05 9.18C9.05 8.3 8.65 7.78 8.05 7.78C7.45 7.78 7.1 8.2 7.1 8.84C7.1 9.45 7.45 9.75 7.95 9.98L8.3 10.13C8.8 10.35 9.05 10.75 9.05 11.3C9.05 12 8.65 12.45 8.05 12.45C7.42 12.45 7.07 12 7.07 11.22' +
+  'M12.43 9.18C12.43 8.3 12.03 7.78 11.43 7.78C10.83 7.78 10.48 8.2 10.48 8.84C10.48 9.45 10.83 9.75 11.33 9.98L11.68 10.13C12.18 10.35 12.43 10.75 12.43 11.3C12.43 12 12.03 12.45 11.43 12.45C10.8 12.45 10.45 12 10.45 11.22';
+
+const FILE_TYPE_DRAWINGS: Record<FileType, () => ReactNode> = {
+  json: () => (
+    <path
+      d="M7 2.5h-.6c-1.1 0-1.8.7-1.8 1.8v1.8c0 1.1-.6 1.8-1.9 1.9 1.3.1 1.9.8 1.9 1.9v1.8c0 1.1.7 1.8 1.8 1.8H7M9 2.5h.6c1.1 0 1.8.7 1.8 1.8v1.8c0 1.1.6 1.8 1.9 1.9-1.3.1-1.9.8-1.9 1.9v1.8c0 1.1-.7 1.8-1.8 1.8H9"
+      stroke="var(--filetype-json)"
+      strokeWidth="1.1"
+    />
+  ),
+  javascript: () => (
+    <>
+      <rect x="2" y="2" width="12" height="12" rx="2" fill="var(--filetype-javascript)" />
+      <path d={LETTER_J + LETTER_S} stroke="var(--filetype-javascript-text)" strokeLinecap="butt" />
+    </>
+  ),
+  jsx: () => <Atom color="var(--filetype-jsx)" />,
+  markdown: () => (
+    <>
+      <path d="M1.6 11.6V5.1l3.1 4.1 3.1-4.1v6.5" stroke="var(--filetype-markdown)" strokeWidth="1.7" />
+      <path d="M12.9 4.8v6.5M10.8 9.4l2.1 2.1 2.1-2.1" stroke="var(--filetype-markdown)" strokeWidth="1.3" />
+    </>
+  ),
+  typescript: () => (
+    <>
+      <rect x="2" y="2" width="12" height="12" rx="2" fill="var(--filetype-typescript)" />
+      <path d={LETTER_T + LETTER_S} stroke="var(--filetype-typescript-text)" strokeLinecap="butt" strokeLinejoin="miter" />
+    </>
+  ),
+  tsx: () => <Atom color="var(--filetype-tsx)" />,
+  css: () => (
+    <>
+      <path d="M2 2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z" fill="var(--filetype-css)" />
+      <path d={LETTERS_CSS} stroke="var(--filetype-css-text)" strokeWidth="1.1" strokeLinecap="butt" />
+    </>
+  ),
+  html: () => <path d="M5.8 4.5 1.5 8l4.3 3.5M10.2 4.5 14.5 8l-4.3 3.5" stroke="var(--filetype-html)" strokeWidth="1.2" />,
+  xml: () => <path d="M4.8 5 1 8.2l3.8 3.2M11.2 5 15 8.2l-3.8 3.2M9.4 2.3 6.6 13.7" stroke="var(--filetype-xml)" strokeWidth="1.2" />,
+  maven: () => (
+    <path
+      d="M1.5 12.4 3.3 4.1M3.4 6.3c1.1-1.1 2.3-1.7 3.4-1.6 1.1.1 1.6.9 1.3 2.1L6.9 12.4M8.4 6.2c1.1-1.1 2.6-1.7 3.9-1.5 1.4.2 1.9 1.1 1.6 2.4l-1.2 5.3"
+      stroke="var(--filetype-maven)"
+      strokeWidth="1.7"
+    />
+  ),
+  properties: () => (
+    <>
+      <path
+        d="M6.37 3.27L6.72 1.42A6.7 6.7 0 0 1 9.28 1.42L9.63 3.27A5 5 0 0 1 11.28 4.23L13.06 3.6A6.7 6.7 0 0 1 14.33 5.82L12.91 7.05A5 5 0 0 1 12.91 8.95L14.33 10.18A6.7 6.7 0 0 1 13.06 12.4L11.28 11.77A5 5 0 0 1 9.63 12.73L9.28 14.58A6.7 6.7 0 0 1 6.72 14.58L6.37 12.73A5 5 0 0 1 4.72 11.77L2.94 12.4A6.7 6.7 0 0 1 1.67 10.18L3.09 8.95A5 5 0 0 1 3.09 7.05L1.67 5.82A6.7 6.7 0 0 1 2.94 3.6L4.72 4.23A5 5 0 0 1 6.37 3.27Z"
+        stroke="var(--filetype-properties)"
+      />
+      <circle cx="8" cy="8" r="2" stroke="var(--filetype-properties)" />
+    </>
+  ),
+  yaml: () => (
+    <>
+      <path d="M10 14.5H5A1.5 1.5 0 0 1 3.5 13V5.4L7.4 1.5H11A1.5 1.5 0 0 1 12.5 3v6H11a1 1 0 0 0-1 1z" fill="var(--filetype-yaml-fill)" />
+      <path d="M10 14.5H5A1.5 1.5 0 0 1 3.5 13V5.4L7.4 1.5H11A1.5 1.5 0 0 1 12.5 3v6M7.4 1.5v2.9a1 1 0 0 1-1 1H3.5" stroke="var(--filetype-yaml)" />
+      <path d="M10.9 10.3l1.9 2.6 1.9-2.6M12.8 12.9v2.7" stroke="var(--filetype-yaml-text)" />
+    </>
+  ),
+  gitignore: () => (
+    <>
+      <circle cx="8" cy="8" r="6.5" fill="var(--filetype-gitignore-fill)" stroke="var(--filetype-gitignore)" />
+      <path d="M3.5 12.5 12.5 3.5" stroke="var(--filetype-gitignore)" />
+    </>
+  ),
+};
+
+/** Das Symbol eines Dateityps mit eigenem Symbol (Ticket 35). */
+export function FileTypeSymbol({ type }: { type: FileType }) {
+  return (
+    <svg
+      className="icon file-type-icon"
+      data-file-type={type}
+      width={16}
+      height={16}
+      viewBox="0 0 16 16"
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {FILE_TYPE_DRAWINGS[type]()}
+    </svg>
   );
 }
 

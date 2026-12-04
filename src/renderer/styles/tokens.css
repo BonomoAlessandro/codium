@@ -129,4 +129,27 @@
   --java-exception-fill: #3d3223;
   --java-file: #c77d55;
   --java-file-fill: #45322b;
+
+  /* Symbole weiterer Dateitypen (Ticket 35) an denselben Orten wie die Java-Symbole. Werte wie die Symbole des neuen
+     IntelliJ-Designs „Dark“ (expui/fileTypes/*_dark.svg; JSX und TSX aus dem JavaScript-Plugin, pom.xml aus dem
+     Maven-Plugin). Die Schrift auf einer Fläche heisst `-text`, eine Fläche hinter einer Linie `-fill`. */
+  --filetype-json: #b589ec;
+  --filetype-javascript: #f2c55c;
+  --filetype-javascript-text: #1e1f22;
+  --filetype-jsx: #d6ae58;
+  --filetype-markdown: #548af7;
+  --filetype-typescript: #548af7;
+  --filetype-typescript-text: #ffffff;
+  --filetype-tsx: #548af7;
+  --filetype-css: #663399;
+  --filetype-css-text: #ffffff;
+  --filetype-html: #57965c;
+  --filetype-xml: #c77d55;
+  --filetype-maven: #548af7;
+  --filetype-properties: #ced0d6;
+  --filetype-yaml: #db5c5c;
+  --filetype-yaml-fill: #402929;
+  --filetype-yaml-text: #ced0d6;
+  --filetype-gitignore: #ced0d6;
+  --filetype-gitignore-fill: #43454a;
 }

@@ -186,6 +186,9 @@ Geprüft wird die installierte App (`release\Codium Setup <version>.exe`), ausse
 - [ ] Im Code-Bereich ist die Kapsel auch in Ruhe 9 px breit und blendet weiter aus. Ausserhalb bleibt sie sichtbar, solange es etwas zu scrollen gibt. (34)
 - [ ] Die Kapsel lässt sich überall gut greifen; nichts ist abgeschnitten oder verrutscht, etwa rechtsbündige Inhalte, Spalten der Datenbank-Tabellen oder der Graph im Git-Log. (34)
 - [ ] Bei 150 % Skalierung sind die Kapseln scharf. (34)
+- [ ] In einem echten Projekt sehen JSON-, JavaScript-, JSX- und Markdown-Dateien im Baum aus wie in IntelliJ, mit vollem Namen samt Endung; ebenso TypeScript, TSX, CSS, HTML, XML, `pom.xml`, `.properties`, YAML und `.gitignore`. (35)
+- [ ] Die Symbole sind bei 100 % und 150 % klar, auch die Schrift in JS, TS und CSS und auf der ausgewählten Zeile, und sie passen in Tabs, „Recent Files“ und „Go to File“. (35)
+- [ ] Eine Git-Farbe färbt nur den Namen; das Symbol behält seine Farbe. (35)
 
 ## Frischer Rechner bzw. Windows-Benutzer (22)
 
