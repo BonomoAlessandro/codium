@@ -264,7 +264,7 @@ Die Beschriftungen der Oberfläche sind englisch. Wo diese Spezifikation Menüs 
 168. Als Nutzer möchte ich bei einem Fehler beim Speichern die Meldung der Datenbank sehen, wobei meine Änderungen offen bleiben, damit ich sie korrigieren und erneut speichern kann.
 169. Als Nutzer möchte ich, dass Tabellen ohne Primärschlüssel und Views schreibgeschützt sind, mit einem Hinweis warum, damit nie die falsche Zeile geändert wird.
 170. Als Nutzer möchte ich einen Wert per Rechtsklick auf NULL setzen und NULL grau angezeigt sehen, damit ich NULL von einem leeren Text unterscheiden kann.
-171. Als Nutzer möchte ich lange Texte und JSON in einem grösseren Bearbeitungsfeld öffnen, damit ich sie bequem lesen und ändern kann.
+171. Als Nutzer möchte ich lange Texte und JSON in einem grösseren Bearbeitungsfeld öffnen, damit ich sie bequem lesen und ändern kann. In der Tabelle sehe ich lange Werte gekürzt, vollständig mit Doppelklick oder Shift + Enter (Ticket 37), damit grosse Tabellen schnell bleiben.
 
 ### Einstellungen, Meldungen und Voraussetzungen
 
@@ -625,19 +625,27 @@ Die Beschriftungen der Oberfläche sind englisch. Wo diese Spezifikation Menüs 
   - **Sortieren:** Klick auf einen Spaltenkopf wechselt zwischen aufsteigend, absteigend und ohne.
   - **Filter:** Das Filterfeld nimmt eine WHERE-Bedingung, die der Nutzer selbst schreibt, und wird so in die Abfrage übernommen. Es ist die eigene Datenbank des Nutzers, Codium schützt hier nicht vor dem Nutzer selbst.
   - Ein ungültiger Filter zeigt die Meldung der Datenbank.
+  - **Gekürzt laden** (Ticket 37): Von jedem Wert kommen höchstens 1'000 Zeichen (`DB_CELL_PREFIX`), auch bei json und jsonb. Gekürzt wird in der Abfrage selbst, in einer äusseren Abfrage über der Seite: So werden nur die Zeilen der Seite in Text umgewandelt, und grosse Werte gehen nicht über die Leitung. Zu jeder gekürzten Zelle kommt ihre volle Länge in Zeichen. Nicht gekürzt werden der Primärschlüssel, binäre Spalten (sie zeigen weiter ihre Länge) und Typen, deren `::text` anders aussieht als ihre Textdarstellung (boolean, char(n), inet, cidr, name, "char"); sie sind kurz.
 - **Bearbeiten:**
   - **Nur mit Primärschlüssel:** Bearbeitet werden nur Tabellen mit Primärschlüssel. Views und Tabellen ohne Primärschlüssel sind schreibgeschützt, mit Hinweis.
   - **Änderungssatz:** Änderungen sammeln sich, bis gespeichert wird: geänderte Zellen je Zeile (identifiziert über den Primärschlüssel beim Laden, mit den ursprünglichen Werten), neue Zeilen, gelöschte Zeilen.
   - **„Submit“** (Ctrl + Enter) führt alle Änderungen in einer Transaktion aus, mit Parametern statt eingesetzten Werten. PostgreSQL wandelt die Textwerte selbst in den Spaltentyp um.
   - **Neue Zeilen:** Leere Zellen werden ausgelassen, damit Standardwerte und automatische Schlüssel greifen; ausdrücklich gesetztes NULL wird als NULL geschrieben.
   - **Fremde Änderung:** Ein Update trifft die Zeile nur, wenn Primärschlüssel und die ursprünglichen Werte der geänderten Spalten noch stimmen (Vergleich der Textdarstellung, NULL-sicher). Ein Delete trifft die Zeile über den Primärschlüssel. Trifft eine Anweisung keine Zeile, weil sie inzwischen geändert oder gelöscht wurde, bricht die Transaktion mit einer klaren Meldung ab.
+    - boolean, char(n), inet, cidr, name und "char" vergleicht der Dienst im eigenen Typ, weil ihr `::text` anders aussieht als der geladene Wert (`true` statt `t`, `10.0.0.1/32` statt `10.0.0.1`, ohne Füllzeichen). Bis Ticket 37 traf ein Update auf boolean- und inet-Spalten deshalb nie.
+    - War ein ursprünglicher Wert gekürzt geladen, vergleicht der Dienst den MD5-Hash seines vollständigen Werts (`md5(spalte::text)`), den das Nachladen geliefert hat, nie den Anfang (Ticket 37).
   - **Fehler:** Bei jedem Fehler wird zurückgerollt, die Meldung der Datenbank erscheint, und der Änderungssatz bleibt offen.
   - **Nach Erfolg** lädt die Seite neu.
   - **„Revert“** verwirft den Änderungssatz.
   - Wechsel der Seite, Sortierung oder Filter und Schliessen des Tabs mit offenen Änderungen fragt nach.
   - Das Speichern eines Änderungssatzes erscheint als Fortschritt in der Statusleiste.
 - **NULL** wird grau als „null“ angezeigt und lässt sich per Rechtsklick setzen.
-- **Lange Werte** (Text über einer Zeile, json, jsonb) öffnen per Rechtsklick „Open Editor“ in einem grösseren Feld, bei JSON mit Farben.
+- **Lange Werte** (Text über einer Zeile, json, jsonb) öffnen per Rechtsklick „Open Editor“ in einem grösseren Feld, bei JSON mit Farben. Ein mehrzeiliger Wert öffnet beim Doppelklick gleich dieses Feld.
+  - **Gekürzte Zellen** (Ticket 37) zeigen ihren Anfang und dahinter eine Marke „…“, die auch bleibt, wenn die Spalte schmaler ist; der Tooltip nennt die volle Länge. Die Zeile bleibt einzeilig.
+  - **Vollständig sehen:** Doppelklick, Shift + Enter auf der ausgewählten Zelle (wie „Open in Value Editor“ in IntelliJ) und „Open Editor“ öffnen das grosse Feld. Es lädt den vollständigen Wert nach (`db.cellValue`), zeigt „Loading the full value…“, und ein Fehler steht im Feld. Das geht auch in Views und Tabellen ohne Primärschlüssel, dort zum Lesen.
+  - **Die Zeile wiederfinden:** Mit Primärschlüssel über ihn und den geladenen Anfang des Werts. Ohne (Views, Tabellen ohne Schlüssel) über alle geladenen Werte, gekürzte über Anfang und Länge; die Seite mit demselben Versatz neu abzufragen wäre unsicher, weil PostgreSQL ohne eindeutige Sortierung die Zeilen jedes Mal anders liefern darf. Passen mehrere Zeilen mit demselben Wert, ist es dieser; mit verschiedenen sagt das Feld, dass sich die Zeile nicht bestimmen lässt. Ist die Zeile inzwischen geändert oder gelöscht, steht das im Feld.
+  - **Bearbeiten:** Ein langer Wert lässt sich nur im grossen Feld bearbeiten, nie in der Zeile, und wird nie gekürzt gespeichert. „Set NULL“ auf einer gekürzten Zelle lädt erst den Hash des vollständigen Werts. Eine Änderung an einer anderen Spalte derselben Zeile lässt den langen Wert unangetastet.
+  - Beim Tippen in einer Zelle zeichnet nur ihre Zeile neu (memoisierte Zeilen, Ticket 37).
 - **Binäre Spalten** (bytea) werden als „binary, N bytes“ angezeigt und sind schreibgeschützt.
 
 ### Einstellungen, Meldungen und Voraussetzungen

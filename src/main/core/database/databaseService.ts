@@ -6,8 +6,10 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import {
+  DB_CELL_PREFIX,
   ErrorCode,
   type CommandParams,
+  type DbCellValue,
   type DbChangeSet,
   type DbColumn,
   type DbConnection,
@@ -17,6 +19,7 @@ import {
   type DbSort,
   type DbTableColumn,
   type DbTableInfo,
+  type DbTruncatedCell,
   type DbValue,
 } from '../../../shared/types';
 import type { SecretsPort } from '../ports';
@@ -38,6 +41,17 @@ const DEFAULT_CONNECT_TIMEOUT_MS = 15_000;
 
 /** Alle Werte als Text, wie PostgreSQL sie schickt (grosse Zahlen, Zeitzonen, Genauigkeit bleiben erhalten). */
 const TEXT_TYPES = { getTypeParser: () => (value: string) => value } as unknown as pg.CustomTypesConfig;
+
+/**
+ * Basistypen, deren Umwandlung `::text` anders aussieht als die Textdarstellung, die PostgreSQL schickt: `true` statt
+ * `t`, `10.0.0.1/32` statt `10.0.0.1`, char(n) ohne Füllzeichen. Ein geladener Wert wird dort im eigenen Typ verglichen
+ * (mit `::text` träfe ein Update nie; Ticket 37), und gekürzt werden sie nie (sie sind kurz, und `left(…::text)` sähe
+ * anders aus als der Wert).
+ */
+const OWN_TEXT_CAST = new Set(['bool', 'bpchar', 'inet', 'cidr', 'name', 'char']);
+
+/** Ein Hash von `wert::text` wie aus `md5()`. */
+const MD5_HEX = /^[0-9a-f]{32}$/;
 
 export class DatabaseService {
   private readonly pools = new Map<string, Promise<pg.Pool>>();
@@ -239,7 +253,12 @@ export class DatabaseService {
     return { info: { kind, columns, primaryKey, ...(readOnlyReason ? { readOnlyReason } : {}) }, bases: new Map(rows.map((r) => [r.name, r.base])) };
   }
 
-  /** Eine Seite zu 500 Zeilen; Werte als Text, bytea als Länge. */
+  /**
+   * Eine Seite zu 500 Zeilen; Werte als Text, bytea als Länge. Lange Werte kommen gekürzt auf `DB_CELL_PREFIX` Zeichen
+   * (Ticket 37): Gekürzt wird in der Abfrage selbst, und zwar in einer äusseren Abfrage über der Seite, damit nur die
+   * Zeilen der Seite in Text umgewandelt und gemessen werden, nicht alle vor dem Sortieren. Nicht gekürzt werden der
+   * Primärschlüssel (er identifiziert die Zeile beim Speichern) und die Typen aus `OWN_TEXT_CAST`.
+   */
   async tableRows(params: CommandParams<'db.tableRows'>): Promise<DbRowsPage> {
     const p = params as Partial<CommandParams<'db.tableRows'>>;
     const connection = this.find(p?.id);
@@ -248,7 +267,7 @@ export class DatabaseService {
     const offset = p.offset ?? 0;
     if (typeof offset !== 'number' || !Number.isInteger(offset) || offset < 0) throw new CommandError('A row offset is expected.', ErrorCode.invalidParams);
     if (p.filter !== undefined && typeof p.filter !== 'string') throw new CommandError('The filter must be a text.', ErrorCode.invalidParams);
-    const info = await this.describe(connection, schema, table);
+    const { info, bases } = await this.describeFull(connection, schema, table);
     const names = new Set(info.columns.map((c) => c.name));
     const jsonColumns = new Set(info.columns.filter((c) => c.json && c.type !== 'jsonb').map((c) => c.name));
     // json hat keinen Ordnungsoperator: nach seinem Text sortieren (Review).
@@ -264,24 +283,119 @@ export class DatabaseService {
     } else {
       order = info.primaryKey.map(quoteIdent);
     }
-    const select = info.columns.map((c) => (c.binary ? `octet_length(${quoteIdent(c.name)})::text` : quoteIdent(c.name))).join(', ');
     const filter = p.filter?.trim();
     // Der Filter ist die WHERE-Bedingung des Nutzers, unverändert (seine eigene Datenbank, Spezifikation).
-    const sql =
-      `SELECT ${select} FROM ${quoteIdent(schema)}.${quoteIdent(table)}` +
+    const inner =
+      `SELECT ${info.columns.map((c) => quoteIdent(c.name)).join(', ')} FROM ${quoteIdent(schema)}.${quoteIdent(table)}` +
       (filter ? `\nWHERE (${filter}\n)` : '') +
       (order.length > 0 ? ` ORDER BY ${order.join(', ')}` : '') +
       ` LIMIT ${TABLE_PAGE + 1} OFFSET ${offset}`;
+    const long = info.columns.flatMap((c, i) => (canTruncate(c, bases) ? [i] : []));
+    const cell = (c: DbTableColumn) => `page.${quoteIdent(c.name)}`;
+    const select = [
+      ...info.columns.map((c) =>
+        c.binary ? `octet_length(${cell(c)})::text` : canTruncate(c, bases) ? `left(${cell(c)}::text, ${DB_CELL_PREFIX})` : cell(c),
+      ),
+      // Je kürzbare Spalte die volle Länge, nur wenn gekürzt (sonst NULL).
+      ...long.map((i) => {
+        const length = `char_length(${cell(info.columns[i])}::text)`;
+        return `CASE WHEN ${length} > ${DB_CELL_PREFIX} THEN ${length}::text END`;
+      }),
+    ];
+    // Die äussere Abfrage behält die Reihenfolge der Seite (sie projiziert nur, ohne Join und ohne Gruppierung).
+    const sql = `SELECT ${select.join(', ')} FROM (${inner}) AS page`;
     const pool = await this.poolFor(connection);
     try {
       const result = await pool.query<DbValue[]>({ text: sql, rowMode: 'array' });
       // Ein Filter mit „;“ ergibt mehrere Anweisungen und mehrere Ergebnisse (Review).
       if (Array.isArray(result) || !Array.isArray(result.rows)) throw new CommandError('The filter must be a single condition (no “;”).', ErrorCode.dbFailed);
-      const rows = result.rows.slice(0, TABLE_PAGE);
-      return { rows, hasMore: result.rows.length > TABLE_PAGE };
+      const rows: DbValue[][] = [];
+      const truncated: DbTruncatedCell[] = [];
+      for (const raw of result.rows.slice(0, TABLE_PAGE)) {
+        const row = rows.length;
+        long.forEach((column, k) => {
+          const length = raw[info.columns.length + k];
+          if (length !== null && length !== undefined) truncated.push({ row, column, length: Number(length) });
+        });
+        rows.push(raw.slice(0, info.columns.length));
+      }
+      return { rows, hasMore: result.rows.length > TABLE_PAGE, truncated };
     } catch (err) {
       throw this.failure(connection, err);
     }
+  }
+
+  /**
+   * Der vollständige Wert einer gekürzten Zelle (Ticket 37). Die Zeile muss noch so aussehen wie beim Laden: Gekürzte
+   * Werte vergleicht die Abfrage über Anfang und Länge, alle anderen wie beim Speichern.
+   * - Mit Primärschlüssel (Tabellen) trifft sie die Zeile über ihn und den Anfang des gesuchten Werts.
+   * - Ohne (Views, Tabellen ohne Schlüssel oder mit binärem) über alle geladenen Werte. Eine Wiederholung der Abfrage
+   *   der Seite mit demselben Versatz wäre unsicher: Ohne eindeutige Sortierung darf PostgreSQL die Zeilen jedes Mal
+   *   anders liefern. Passen mehrere Zeilen und haben sie in dieser Spalte denselben Wert, ist es dieser; haben sie
+   *   verschiedene, lässt sich die Zeile nicht bestimmen, und es gibt eine Meldung statt eines fremden Werts.
+   */
+  async cellValue(params: CommandParams<'db.cellValue'>): Promise<DbCellValue> {
+    const p = params as Partial<CommandParams<'db.cellValue'>>;
+    const connection = this.find(p?.id);
+    const schema = identifier(p.schema, 'schema');
+    const table = identifier(p.table, 'table');
+    const loaded = valueRecord(p.row);
+    const truncated = lengthRecord(p.truncated);
+    const { info, bases } = await this.describeFull(connection, schema, table);
+    const columns = new Map(info.columns.map((c) => [c.name, c]));
+    const target = columns.get(identifier(p.column, 'column'));
+    if (!target) throw new CommandError(`The column ${String(p.column)} no longer exists.`, ErrorCode.dbFailed);
+    if (target.binary) throw new CommandError('Binary values cannot be shown.', ErrorCode.invalidParams);
+    const values: DbValue[] = [];
+    const param = (value: DbValue) => {
+      values.push(value);
+      return `$${values.length}`;
+    };
+    /** Die Bedingung, dass eine Spalte noch den geladenen Wert hat. */
+    const unchanged = (column: DbTableColumn): string => {
+      const name = quoteIdent(column.name);
+      const value = Object.hasOwn(loaded, column.name) ? loaded[column.name] : null;
+      const length = Object.hasOwn(truncated, column.name) ? truncated[column.name] : undefined;
+      if (length !== undefined) {
+        if (value === null) throw new CommandError('A truncated value needs its beginning.', ErrorCode.invalidParams);
+        return `left(${name}::text, ${DB_CELL_PREFIX}) = ${param(value)} AND char_length(${name}::text) = ${param(String(length))}::int`;
+      }
+      if (column.binary) return `octet_length(${name})::text IS NOT DISTINCT FROM ${param(value)}`;
+      return sameValue(column, bases.get(column.name), param(value));
+    };
+    const byKey = info.kind === 'table' && info.primaryKey.length > 0 && !info.columns.some((c) => c.primaryKey && c.binary);
+    const conditions = byKey
+      ? [
+          ...info.primaryKey.map((k) => {
+            const value = Object.hasOwn(loaded, k) ? loaded[k] : null;
+            if (value === null) throw new CommandError('The row needs its primary key.', ErrorCode.invalidParams);
+            return `${quoteIdent(k)} = ${param(value)}`;
+          }),
+          unchanged(target),
+        ]
+      : [...columns.values()].filter((c) => Object.hasOwn(loaded, c.name)).map(unchanged);
+    const from = `${quoteIdent(schema)}.${quoteIdent(table)}`;
+    const text = `${quoteIdent(target.name)}::text`;
+    const where = conditions.join(' AND ');
+    const changed = () => new CommandError('The row was changed or deleted in the meantime. Reload to see the current values.', ErrorCode.dbFailed);
+    // Ein Hash je verschiedenem Wert unter den passenden Zeilen; mehr als einer heisst: nicht eindeutig.
+    const hashes = await this.query<{ hash: string | null }>(connection, `SELECT md5(${text}) AS hash FROM ${from} WHERE ${where} GROUP BY 1 LIMIT 2`, values);
+    if (hashes.length === 0) throw changed();
+    if (hashes.length > 1) {
+      throw new CommandError(
+        'Several rows show the same values here but differ in this column, so Codium cannot tell which one this is. The full value is not shown.',
+        ErrorCode.dbFailed,
+      );
+    }
+    const hash = hashes[0].hash;
+    if (hash === null) throw changed();
+    const rows = await this.query<{ value: string | null }>(
+      connection,
+      `SELECT ${quoteIdent(target.name)} AS value FROM ${from} WHERE ${where} AND md5(${text}) = ${param(hash)} LIMIT 1`,
+      values,
+    );
+    if (rows.length === 0 || rows[0].value === null) throw changed();
+    return { value: rows[0].value, hash };
   }
 
   /**
@@ -326,6 +440,9 @@ export class DatabaseService {
         for (const update of changes.updates) {
           checkColumns(update.values, 'update');
           checkColumns(update.original, 'update');
+          for (const name of Object.keys(update.originalHashes ?? {})) {
+            if (!columns.has(name)) throw new CommandError(`Unknown column in update: ${name}`, ErrorCode.invalidParams);
+          }
           const set = Object.keys(update.values);
           if (set.length === 0) continue;
           const key = keyOf(update.key);
@@ -337,13 +454,11 @@ export class DatabaseService {
           const assignments = set.map((name) => `${quoteIdent(name)} = ${param(update.values[name])}`);
           const where = [
             ...key.map(([name, value]) => `${quoteIdent(name)} = ${param(value)}`),
-            // Fremde Änderung: die ursprünglichen Werte der geänderten Spalten, als Text und NULL-sicher verglichen.
-            // char(n) verliert mit ::text die Füllzeichen, die der geladene Wert hat: dort im eigenen Typ vergleichen.
-            ...Object.keys(update.original).map((name) =>
-              bases.get(name) === 'bpchar'
-                ? `${quoteIdent(name)} IS NOT DISTINCT FROM CAST(${param(update.original[name])} AS ${columns.get(name)!.type})`
-                : `${quoteIdent(name)}::text IS NOT DISTINCT FROM ${param(update.original[name])}`,
-            ),
+            // Fremde Änderung: die ursprünglichen Werte der geänderten Spalten, als Text und NULL-sicher verglichen
+            // (manche Typen im eigenen Typ, siehe OWN_TEXT_CAST).
+            ...Object.keys(update.original).map((name) => sameValue(columns.get(name)!, bases.get(name), param(update.original[name]))),
+            // War der ursprüngliche Wert gekürzt geladen, vergleicht der Hash des vollständigen (Ticket 37).
+            ...Object.entries(update.originalHashes ?? {}).map(([name, hash]) => `md5(${quoteIdent(name)}::text) = ${param(hash)}`),
           ];
           const result = await client.query(`UPDATE ${target} SET ${assignments.join(', ')} WHERE ${where.join(' AND ')}`, values);
           if (result.rowCount !== 1) {
@@ -572,6 +687,40 @@ function valueRecord(value: unknown): Record<string, DbValue> {
   return result;
 }
 
+/** Volle Längen gekürzter Werte je Spalte, geprüft. */
+function lengthRecord(value: unknown): Record<string, number> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new CommandError('Lengths are expected.', ErrorCode.invalidParams);
+  const result: Record<string, number> = {};
+  for (const [key, v] of Object.entries(value)) {
+    if (typeof v !== 'number' || !Number.isInteger(v) || v <= DB_CELL_PREFIX) throw new CommandError(`The length of ${key} is not valid.`, ErrorCode.invalidParams);
+    result[key] = v;
+  }
+  return result;
+}
+
+/** Hashes ursprünglicher Werte je Spalte (MD5 als Hex), geprüft. */
+function hashRecord(value: unknown): Record<string, string> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new CommandError('Hashes are expected.', ErrorCode.invalidParams);
+  const result: Record<string, string> = {};
+  for (const [key, v] of Object.entries(value)) {
+    if (typeof v !== 'string' || !MD5_HEX.test(v)) throw new CommandError(`The hash of ${key} is not valid.`, ErrorCode.invalidParams);
+    result[key] = v;
+  }
+  return result;
+}
+
+/** Ob die Seite eine Spalte gekürzt laden darf (Ticket 37). */
+function canTruncate(column: DbTableColumn, bases: ReadonlyMap<string, string>): boolean {
+  return !column.binary && !column.primaryKey && !OWN_TEXT_CAST.has(bases.get(column.name) ?? '');
+}
+
+/** Die Bedingung, dass eine Spalte den geladenen Wert (Textdarstellung) noch hat, NULL-sicher. */
+function sameValue(column: DbTableColumn, base: string | undefined, param: string): string {
+  return OWN_TEXT_CAST.has(base ?? '')
+    ? `${quoteIdent(column.name)} IS NOT DISTINCT FROM CAST(${param} AS ${column.type})`
+    : `${quoteIdent(column.name)}::text IS NOT DISTINCT FROM ${param}`;
+}
+
 /** Der Änderungssatz, geprüft. */
 function changeSet(value: unknown): DbChangeSet {
   if (typeof value !== 'object' || value === null) throw new CommandError('A change set is expected.', ErrorCode.invalidParams);
@@ -581,7 +730,12 @@ function changeSet(value: unknown): DbChangeSet {
     return v[key] as Array<Record<string, unknown>>;
   };
   return {
-    updates: list('updates').map((u) => ({ key: valueRecord(u?.key), original: valueRecord(u?.original), values: valueRecord(u?.values) })),
+    updates: list('updates').map((u) => ({
+      key: valueRecord(u?.key),
+      original: valueRecord(u?.original),
+      ...(u?.originalHashes !== undefined ? { originalHashes: hashRecord(u.originalHashes) } : {}),
+      values: valueRecord(u?.values),
+    })),
     inserts: list('inserts').map((i) => ({ values: valueRecord(i?.values) })),
     deletes: list('deletes').map((d) => ({ key: valueRecord(d?.key) })),
   };

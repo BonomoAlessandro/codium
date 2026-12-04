@@ -2969,3 +2969,42 @@ input[type='checkbox']:disabled {
   margin: 0 16px;
   border: 1px solid var(--border-subtle);
 }
+
+/* Das grosse Feld, solange der vollständige Wert lädt oder wenn er sich nicht laden lässt (Ticket 37). */
+.value-editor-pending {
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  font-family: var(--font-ui);
+  color: var(--text-muted);
+}
+
+.value-editor-error {
+  max-width: 560px;
+  color: #f75464;
+  white-space: pre-wrap;
+}
+
+/* Ein langer Wert (Ticket 37): sein Anfang, gekürzt auf die Spaltenbreite, und dahinter eine Marke, die auch dann
+   sichtbar bleibt. Sie unterscheidet einen gekürzt geladenen Wert vom bloss abgeschnittenen. */
+.db-long {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.db-long-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.db-truncated {
+  flex: none;
+  margin-left: 4px;
+  padding: 0 4px;
+  line-height: 1.2;
+  color: var(--text-muted);
+  background: var(--bg-selected);
+  border-radius: var(--radius-xs);
+}

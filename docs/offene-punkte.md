@@ -7,9 +7,10 @@ erklären die Hintergründe.
 
 ## Zu entscheiden
 
-1. **Sehr grosse Werte im Tabelleninhalt** (Ticket 21): Entschieden am 2026-11-30: In der Tabelle steht eine gekürzte
-   Fassung, der vollständige Inhalt ist schnell und einfach zu sehen. Umsetzung in
-   [Ticket 37](tickets/37-datenbank-lange-werte-gekuerzt.md).
+1. **Sehr grosse Werte im Tabelleninhalt** (Ticket 21): Erledigt. Entschieden am 2026-11-30, umgesetzt in
+   [Ticket 37](tickets/37-datenbank-lange-werte-gekuerzt.md) (2026-12-04): Die Tabelle lädt und zeigt höchstens 1'000
+   Zeichen je Wert, Doppelklick oder Shift + Enter zeigen den vollständigen. Beim Tippen zeichnet nur noch die
+   bearbeitete Zeile neu.
 2. **Schliessen mit offenen Tabellen-Änderungen** (Ticket 21): Entschieden am 2026-11-30: Es wird nachgefragt.
    Umsetzung in [Ticket 38](tickets/38-datenbank-rueckfrage-beim-schliessen.md).
 3. **Symbol und Signatur des Installers** (Ticket 22): Erledigt. Das eigene Symbol tragen Installer und Deinstallierer
