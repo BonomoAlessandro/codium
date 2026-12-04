@@ -75,6 +75,60 @@ Typ HITL, weil es um Symbole geht. Der Agent legt zuerst Bilder vor, der Nutzer 
 - [ ] In einem echten Projekt sehen JSON-, JavaScript-, JSX- und Markdown-Dateien im Baum aus wie in IntelliJ.
 - [ ] Die Symbole sind bei 100 % und 150 % klar, auch auf der ausgewählten Zeile, und passen in Tabs, „Recent Files“ und „Go to File“.
 
+## Befund zu IntelliJ (Agent, 2026-12-04)
+
+Gelesen in den öffentlichen Quellen von JetBrains (intellij-community auf GitHub, Zweig `master`, Commit `3c48c335`, am 2026-12-04). Übernommen werden nur Gestalt und Farbwerte, keine Dateien.
+
+- **Symbole der Dateitypen im neuen Design „Dark“:** `platform/icons/src/expui/fileTypes/*_dark.svg`, alle 16 px.
+  - JSON `json_dark.svg`: geschweifte Klammern, `#B589EC`.
+  - JavaScript `javaScript_dark.svg`: Feld 12 × 12 mit Radius 2 in `#F2C55C`, „JS“ in `#1E1F22`.
+  - TypeScript `typeScript_dark.svg`: dasselbe Feld in `#548AF7`, „TS“ in Weiss.
+  - Markdown `markdown_dark.svg`: „M“ und Pfeil nach unten, `#548AF7`.
+  - CSS `css.svg` (ohne eigene dunkle Fassung): Feld in `#663399` mit eckiger Ecke oben links, „CSS“ in Weiss.
+  - HTML `html_dark.svg`: „< >“, `#57965C`. XML `xml_dark.svg`: „</>“, `#C77D55`.
+  - Properties `properties_dark.svg`: Zahnrad, `#CED0D6`.
+  - YAML `yaml_dark.svg`: Blatt mit Rand `#DB5C5C` auf `#402929`, „Y“ in `#CED0D6`.
+- **`.gitignore`:** `IgnoreLanguage.getIcon` (`platform/vcs-impl/…/ignore/lang/IgnoreLanguage.java`) liefert `AllIcons.Vcs.Ignore_file`. Im neuen Design ist das `expui/fileTypes/ignored_dark.svg`, ein durchgestrichener Kreis, `#CED0D6` auf `#43454A` (Zuordnung in `PlatformIconMappings.json`).
+- **`pom.xml`:** `MavenIconProvider` (`plugins/maven/…/utils/MavenIconProvider.java`) zeigt für die Datei eines Maven-Projekts `RepositoryLibraryLogo`, im neuen Design das „m“ von Maven in `#548AF7` (`plugins/maven/…/images/expui/build/mavenProject_dark.svg`). IntelliJ tut das nur in einem als Maven eingelesenen Projekt; Codium kennt keine Maven-Projekte und richtet sich nur nach dem Namen.
+- **JSX und TSX** stehen nicht im offenen Code; das JavaScript-Plugin ist nicht quelloffen. Gelesen auf der öffentlichen Symbolseite von JetBrains (intellij-icons.jetbrains.design, Satz `JavaScriptCoreIcons`, `icons/expui/fileTypes/jsx_dark.svg` und `tsx_dark.svg`): das Atom von React, JSX in `#D6AE58`, TSX in `#548AF7`.
+
+## Entscheidung des Nutzers (2026-12-04)
+
+Vorgelegt wurde die Seite `entwuerfe/35-dateisymbole/index.html`. Zu sehen waren die Symbole einzeln (vergrössert, in 16 px, auf der Auswahl, bei 100 % und 150 %, neben denen von IntelliJ) sowie Baum, Datei-Tabs, „Recent Files“ und „Go to File“, heute und neu. Ein Bildschirmfoto aus IntelliJ gab es nicht; zum Vergleich dienten die Original-Symbole aus den Quellen.
+
+- **Symbole:** Beim ersten Entwurf waren die Buchstaben in JS, TS und CSS noch nicht ganz sauber. Sie sind neu gezeichnet: grösser, mit geraden Enden wie in einer Schrift, Stämme und Balken auf ganzen Pixeln. So hat der Nutzer sie freigegeben („nun sind sie sauber“).
+- **Orte:** an allen vier Orten, also Dateibaum, Datei-Tabs, „Recent Files“ und „Go to File“.
+- **Weitere Typen:** alle vorgeschlagenen kommen dazu: TypeScript (`.ts`, `.mts`, `.cts`), TSX, CSS, HTML (`.html`, `.htm`), XML, `pom.xml`, `.properties`, YAML (`.yml`, `.yaml`) und `.gitignore`.
+
+## Umsetzung (Agent, 2026-12-04)
+
+- **Zuordnung:** `fileTypeOf(name)` in `src/renderer/project/fileTypes.ts`, eine reine Funktion. Sie nimmt den letzten Teil eines Pfads (beide Trennzeichen) und schreibt ihn klein. Zuerst gelten ganze Namen (`pom.xml` geht `.xml` vor, `.gitignore`), dann die Endung nach dem letzten Punkt. Ein Punkt nur am Anfang ist keine Endung (`.md` allein, `.json` allein). Nachgeschlagen wird in `Map`s, damit Namen wie `constructor` keinen Eintrag aus dem Prototyp von Object treffen; das fand der Einheitstest, mit einem Objekt wäre das Symbol dabei abgestürzt. Java gehört nicht dazu, dort bleibt Ticket 32.
+- **Symbole:** `FileTypeSymbol` in `src/renderer/icons.tsx`, Klasse `file-type-icon` und `data-file-type`. Gezeichnet ist alles selbst, meist als Linien. Die Farben kommen nur aus den Design-Variablen `--filetype-*` in `tokens.css`: Linie oder Fläche je Typ, dazu `-text` für Schrift auf einer Fläche und `-fill` für eine Fläche hinter einer Linie. Wie bei Java übernehmen die Symbole nicht die Textfarbe; eine Git-Farbe färbt so nur den Namen.
+- **Orte:**
+  - Im Baum zeichnet `ProjectView` für Dateien ausser Java `PlainFileIcon`, also das Symbol des Typs oder das allgemeine Dateisymbol. Der Name bleibt ganz.
+  - In den Listen gilt `FileTypeIcon`: Datei-Tabs, „Recent Files“ und „Go to File“.
+  - Andere Listen (Änderungsansicht, Trefferlisten in „Find“) behalten das allgemeine Symbol, wie bei Ticket 32.
+- **Spezifikation nachgeführt:** User Story 25; „Oberfläche“, Design (Symbole weiterer Dateitypen); „Dateien, Dateiüberwachung und Suche“ (weitere Dateitypen im Baum).
+
+### Tests
+
+- **Einheitstests:** `test/renderer/fileTypes.test.ts`, 9 Tests.
+  - Zuordnung aller Endungen und Namen.
+  - Gross- und Kleinschreibung, Pfade mit beiden Trennzeichen und mit Punkt im Ordner.
+  - Dateien ohne Endung oder mit anderer Endung.
+  - Namen aus dem Prototyp von Object.
+  - Java bleibt bei Ticket 32.
+  - Je Typ ein eigenes Symbol nur mit seinen Variablen; die Buchstaben mit geraden Enden auf ganzen Pixeln.
+  - Die Werte in `tokens.css`, ohne weitere Variablen.
+- **Oberfläche:** `test/ui/fileTypeSymbols.test.ts`, 4 Tests.
+  - Baum: jeder Typ mit Symbol und vollem Namen samt Endung, das allgemeine Symbol für `LICENSE` und `notes.txt`, Java mit dem Symbol der Art. Die Farben der Symbole. Die Git-Farbe nur am Namen (geändert und nicht versioniert), auch auf der ausgewählten Zeile.
+  - Je ein Test für Datei-Tabs (mit der Git-Farbe am Titel), „Recent Files“ und „Go to File“.
+- **Gegenproben** (eine Stelle zurückgebaut, der passende Test wird rot):
+  - Baum mit dem allgemeinen Symbol: der Test zum Baum wird rot, die drei übrigen bleiben grün.
+  - Listen mit dem allgemeinen Symbol: die drei Tests zu Tabs, „Recent Files“ und „Go to File“ werden rot.
+  - Nachschlagen in einem Objekt statt einer `Map`: der Einheitstest zum Prototyp wird rot.
+
+
 ## Hinweise
 
 - **Spielregeln:**
