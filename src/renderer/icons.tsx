@@ -179,8 +179,16 @@ export function JavaKindIcon({ kind }: { kind: JavaKind }) {
 // gezeichnet. Die Farben kommen nur aus den Design-Variablen `--filetype-*` in tokens.css; wie bei Java übernehmen die
 // Symbole nicht die Textfarbe, damit eine Git-Farbe nur den Namen färbt.
 
-/** Das „S“ in „JS“ und „TS“. */
-const LETTER_S = 'M12.2 7.4c0-.9-.7-1.4-1.6-1.4s-1.6.5-1.6 1.3c0 1.9 3.3 1 3.3 3 0 .9-.7 1.4-1.7 1.4s-1.8-.6-1.8-1.5';
+// Buchstaben auf einer Fläche (JS, TS, CSS) als Mittellinien mit geraden Enden wie in einer Schrift: Stämme und Balken
+// liegen bei 100 % auf ganzen Pixeln, die Masse folgen den Symbolen von IntelliJ (Buchstaben 6 px hoch, Strich 1 px).
+
+/** Das „S“ in „JS“ und „TS“, rechts von x = 8,5. */
+const LETTER_S =
+  'M12.22 7.61C12.22 6.9 11.6 6.4 10.68 6.4C9.8 6.4 9.16 6.9 9.16 7.62C9.16 8.25 9.6 8.68 10.2 8.8L11.2 8.98C11.9 9.1 12.34 9.6 12.34 10.28C12.34 11.06 11.64 11.59 10.68 11.59C9.72 11.59 9.01 11.06 9.01 10.25';
+/** Das „J“ in „JS“: Stamm von oben, unten nach links umgebogen. */
+const LETTER_J = 'M6.5 6V10.3C6.5 10.98 5.95 11.5 5.27 11.5H4.21';
+/** Das „T“ in „TS“. */
+const LETTER_T = 'M3.13 6.5H7.87M5.5 6.5V12';
 
 /** Das Atom von React für JSX und TSX. */
 function Atom({ color }: { color: string }) {
@@ -194,12 +202,11 @@ function Atom({ color }: { color: string }) {
   );
 }
 
-/** „CSS“ klein unten rechts. */
-const LETTERS_CSS = [
-  'M5.3 8.5c-.2-.5-.6-.8-1.1-.8-.7 0-1.2.6-1.2 1.4v1.8c0 .8.5 1.4 1.2 1.4.5 0 .9-.3 1.1-.8',
-  'M8.6 8.4c-.1-.4-.5-.7-1-.7-.6 0-1.1.4-1.1 1 0 1.3 2.2.8 2.2 2.2 0 .6-.5 1.1-1.2 1.1-.6 0-1-.3-1.1-.8',
-  'M12 8.4c-.1-.4-.5-.7-1-.7-.6 0-1.1.4-1.1 1 0 1.3 2.2.8 2.2 2.2 0 .6-.5 1.1-1.2 1.1-.6 0-1-.3-1.1-.8',
-].join('');
+/** „CSS“ schmal unten rechts: „C“ und zweimal dasselbe „S“, das zweite um 3,38 nach rechts. */
+const LETTERS_CSS =
+  'M5.6 9.18C5.6 8.3 5.2 7.78 4.57 7.78C3.95 7.78 3.55 8.25 3.55 8.95V11.35C3.55 12.03 3.95 12.45 4.57 12.45C5.2 12.45 5.6 12 5.6 11.22' +
+  'M9.05 9.18C9.05 8.3 8.65 7.78 8.05 7.78C7.45 7.78 7.1 8.2 7.1 8.84C7.1 9.45 7.45 9.75 7.95 9.98L8.3 10.13C8.8 10.35 9.05 10.75 9.05 11.3C9.05 12 8.65 12.45 8.05 12.45C7.42 12.45 7.07 12 7.07 11.22' +
+  'M12.43 9.18C12.43 8.3 12.03 7.78 11.43 7.78C10.83 7.78 10.48 8.2 10.48 8.84C10.48 9.45 10.83 9.75 11.33 9.98L11.68 10.13C12.18 10.35 12.43 10.75 12.43 11.3C12.43 12 12.03 12.45 11.43 12.45C10.8 12.45 10.45 12 10.45 11.22';
 
 const FILE_TYPE_DRAWINGS: Record<FileType, () => ReactNode> = {
   json: () => (
@@ -212,7 +219,7 @@ const FILE_TYPE_DRAWINGS: Record<FileType, () => ReactNode> = {
   javascript: () => (
     <>
       <rect x="2" y="2" width="12" height="12" rx="2" fill="var(--filetype-javascript)" />
-      <path d={`M6.5 6v4.3c0 .8-.5 1.2-1.2 1.2h-1${LETTER_S}`} stroke="var(--filetype-javascript-text)" strokeWidth="1.05" />
+      <path d={LETTER_J + LETTER_S} stroke="var(--filetype-javascript-text)" strokeLinecap="butt" />
     </>
   ),
   jsx: () => <Atom color="var(--filetype-jsx)" />,
@@ -225,14 +232,14 @@ const FILE_TYPE_DRAWINGS: Record<FileType, () => ReactNode> = {
   typescript: () => (
     <>
       <rect x="2" y="2" width="12" height="12" rx="2" fill="var(--filetype-typescript)" />
-      <path d={`M3.4 6.5h4.2M5.5 6.5V12${LETTER_S}`} stroke="var(--filetype-typescript-text)" strokeWidth="1.05" />
+      <path d={LETTER_T + LETTER_S} stroke="var(--filetype-typescript-text)" strokeLinecap="butt" strokeLinejoin="miter" />
     </>
   ),
   tsx: () => <Atom color="var(--filetype-tsx)" />,
   css: () => (
     <>
       <path d="M2 2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z" fill="var(--filetype-css)" />
-      <path d={LETTERS_CSS} stroke="var(--filetype-css-text)" strokeWidth="0.9" />
+      <path d={LETTERS_CSS} stroke="var(--filetype-css-text)" strokeWidth="1.1" strokeLinecap="butt" />
     </>
   ),
   html: () => <path d="M5.8 4.5 1.5 8l4.3 3.5M10.2 4.5 14.5 8l-4.3 3.5" stroke="var(--filetype-html)" strokeWidth="1.2" />,
