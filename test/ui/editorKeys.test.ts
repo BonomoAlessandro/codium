@@ -272,8 +272,14 @@ describe('Tastenbelegung und Tabs', () => {
       // Die Leiste ist breiter als ihr Platz.
       await expect.poll(() => tabList(page).evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
 
-      await page.getByRole('button', { name: 'Show All Tabs' }).click();
+      const arrow = page.getByRole('button', { name: 'Show All Tabs' });
       const all = page.getByRole('menu', { name: 'All Tabs' });
+      // Ein zweiter Klick auf den Pfeil schliesst die Liste wieder (Ticket 41, Review).
+      await arrow.click();
+      await all.waitFor();
+      await arrow.click();
+      await all.waitFor({ state: 'detached' });
+      await arrow.click();
       await all.waitFor();
       expect(await all.getByRole('menuitem').count()).toBe(24);
       await all.getByRole('menuitem', { name: 'File01.txt' }).click();

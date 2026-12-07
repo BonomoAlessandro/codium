@@ -172,6 +172,167 @@ describe('Viele Tabs in Werkzeugfenstern', () => {
     });
   });
 
+  /** Öffnet das Terminal mit `count` Tabs; der letzte ist aktiv. */
+  async function openTerminals(page: Page, count: number): Promise<void> {
+    await page.getByRole('navigation').getByRole('button', { name: 'Terminal', exact: true }).click();
+    await tab(page, 'Terminals', 'Local').waitFor();
+    for (let n = 2; n <= count; n++) {
+      await page.getByRole('button', { name: 'New Terminal' }).click();
+      await tab(page, 'Terminals', `Local (${n})`).waitFor();
+    }
+    await expect.poll(() => inView(tab(page, 'Terminals', `Local (${count})`))).toBe(true);
+  }
+
+  const inTerminal = (page: Page) => page.evaluate(() => document.activeElement?.closest('.terminal-view:not([hidden])') != null);
+
+  it('Terminal: Nach dem Kreuz, einem Klick auf einen Tab und dem Pfeil liegt der Fokus im aktiven Terminal (Review)', async () => {
+    const { codium, page } = await launch({ 'notes.txt': 'hello\n' });
+    await withApp(codium, async () => {
+      const list = 'Terminals';
+      await openTerminals(page, 16);
+      await expect.poll(() => inTerminal(page)).toBe(true);
+      // Das Kreuz eines anderen Tabs: Man tippt im aktiven Terminal einfach weiter.
+      await page.getByRole('button', { name: 'Close Local (14)', exact: true }).click();
+      await expect.poll(() => tab(page, list, 'Local (14)').count()).toBe(0);
+      await page.waitForTimeout(200);
+      expect(await inTerminal(page)).toBe(true);
+      // Der Mittelklick auf das Kreuz schliesst ebenfalls, ohne das eigene Scrollen von Chromium zu beginnen.
+      await page.getByRole('button', { name: 'Close Local (13)', exact: true }).click({ button: 'middle' });
+      await expect.poll(() => tab(page, list, 'Local (13)').count()).toBe(0);
+      expect(await inTerminal(page)).toBe(true);
+      // Ein Klick auf einen Tab, auch auf den schon aktiven.
+      await tab(page, list, 'Local (15)').click();
+      await expect.poll(() => activeTab(page, list)).toBe('Local (15)');
+      await page.waitForTimeout(200);
+      expect(await inTerminal(page)).toBe(true);
+      await tab(page, list, 'Local (15)').click();
+      await page.waitForTimeout(200);
+      expect(await inTerminal(page)).toBe(true);
+
+      // Auch wenn er vorher woanders lag, hier im Dateibaum.
+      await page.keyboard.press('Alt+1');
+      await expect.poll(() => inTerminal(page)).toBe(false);
+      await tab(page, list, 'Local (15)').click();
+      await expect.poll(() => inTerminal(page)).toBe(true);
+
+      const arrow = region(page, 'Terminal').getByRole('button', { name: 'Show All Tabs' });
+      const all = page.getByRole('menu', { name: 'All Tabs' });
+      // Escape und die Wahl des schon aktiven Tabs.
+      await arrow.click();
+      await all.waitFor();
+      expect(await arrow.getAttribute('aria-expanded')).toBe('true');
+      await page.keyboard.press('Escape');
+      await all.waitFor({ state: 'detached' });
+      await expect.poll(() => inTerminal(page)).toBe(true);
+      await arrow.click();
+      await all.getByRole('menuitem', { name: 'Local (15)', exact: true }).click();
+      await expect.poll(() => inTerminal(page)).toBe(true);
+      // Ein zweiter Klick auf den Pfeil schliesst die Liste wieder; sie liegt nicht über ihm.
+      await arrow.click();
+      await all.waitFor();
+      const [arrowBox, menuBox] = [(await arrow.boundingBox())!, (await all.boundingBox())!];
+      expect(menuBox.y + menuBox.height <= arrowBox.y || menuBox.y >= arrowBox.y + arrowBox.height).toBe(true);
+      await page.mouse.click(arrowBox.x + arrowBox.width / 2, arrowBox.y + arrowBox.height / 2);
+      await all.waitFor({ state: 'detached' });
+      expect(await arrow.getAttribute('aria-expanded')).toBe('false');
+      // Ein Kürzel bei offener Liste: Der Fokus geht dorthin, wo das Kürzel ihn will.
+      await arrow.click();
+      await all.waitFor();
+      await page.keyboard.press('Alt+1');
+      await all.waitFor({ state: 'detached' });
+      await page.waitForTimeout(200);
+      expect(await page.evaluate(() => document.activeElement?.closest('.file-tree, [aria-label="Project"]') != null)).toBe(true);
+    });
+  });
+
+  it('Terminal: Ein Doppelklick auf einen angeschnittenen Tab benennt um und trifft nie das Kreuz; Aufräumen springt nicht (Review)', async () => {
+    const { codium, page } = await launch({ 'notes.txt': 'hello\n' });
+    await withApp(codium, async () => {
+      const list = 'Terminals';
+      await openTerminals(page, 20);
+      // „Local (16)“ rechts bis auf 25 px anschneiden. Der erste Klick wählt ihn und scrollt ihn ins Bild; unter der Maus liegt
+      // danach sein Kreuz.
+      const cut = tab(page, list, 'Local (16)');
+      await cut.evaluate((el) => {
+        const listEl = el.parentElement!;
+        listEl.scrollLeft += el.getBoundingClientRect().left - (listEl.getBoundingClientRect().right - 25);
+      });
+      const strip = (await tabList(page, list).boundingBox())!;
+      expect(strip.x + strip.width - (await cut.boundingBox())!.x).toBeCloseTo(25, 0);
+      const count = await tabList(page, list).getByRole('tab').count();
+      const [x, y] = [strip.x + strip.width - 12, strip.y + strip.height / 2];
+      await page.mouse.dblclick(x, y);
+      const rename = page.getByRole('textbox', { name: 'Rename Terminal' });
+      await rename.waitFor();
+      expect(await rename.inputValue()).toBe('Local (16)');
+      expect(await tabList(page, list).getByRole('tab').count()).toBe(count);
+      await page.keyboard.press('Escape');
+      await rename.waitFor({ state: 'detached' });
+
+      // Schnell hintereinander an derselben Stelle auf das Kreuz: Das schliesst zwei Tabs, wie gewollt.
+      const close = (await page.getByRole('button', { name: 'Close Local (12)', exact: true }).boundingBox())!;
+      await page.mouse.dblclick(close.x + close.width / 2, close.y + close.height / 2);
+      await expect.poll(() => tabList(page, list).getByRole('tab').count()).toBe(count - 2);
+
+      // Aktiv ist der letzte Tab, aufgeräumt wird am Anfang: Die Leiste bleibt, wo der Nutzer sie hingescrollt hat.
+      await tab(page, list, 'Local (20)').evaluate((el) => el.scrollIntoView());
+      await tab(page, list, 'Local (20)').click();
+      await wheel(page, list, -5000);
+      await expect.poll(() => scrollLeft(page, list)).toBe(0);
+      for (const name of ['Local (2)', 'Local (3)']) {
+        await page.getByRole('button', { name: `Close ${name}`, exact: true }).click();
+        await expect.poll(() => tab(page, list, name).count()).toBe(0);
+        await page.waitForTimeout(150);
+        expect(await scrollLeft(page, list), name).toBe(0);
+      }
+      // Ein neuer Tab ist trotzdem gleich zu sehen.
+      await page.getByRole('button', { name: 'New Terminal' }).click();
+      await expect.poll(() => inView(tabList(page, list).locator('[aria-selected="true"]'))).toBe(true);
+      expect(await scrollLeft(page, list)).toBeGreaterThan(0);
+
+      // Wird das Fenster schmaler, bleibt der aktive Tab zu sehen, wenn er es vorher war.
+      await codium.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(900, 780));
+      await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeLessThan(950);
+      await expect.poll(() => inView(tabList(page, list).locator('[aria-selected="true"]'))).toBe(true);
+      await expectHeader(page, 'Terminal', list, ['New Terminal', 'Show All Tabs', 'Hide']);
+    });
+  });
+
+  it('Terminal: Die Liste aller Tabs lässt sich mit der Tastatur bedienen und hält lange Namen aus (Review)', async () => {
+    const { codium, page } = await launch({ 'notes.txt': 'hello\n' });
+    await withApp(codium, async () => {
+      const list = 'Terminals';
+      await openTerminals(page, 30);
+      const long = 'org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration';
+      await tab(page, list, 'Local (30)').dblclick();
+      await page.getByRole('textbox', { name: 'Rename Terminal' }).fill(long);
+      await page.keyboard.press('Enter');
+      await tab(page, list, long).waitFor();
+      const arrow = region(page, 'Terminal').getByRole('button', { name: 'Show All Tabs' });
+      const all = page.getByRole('menu', { name: 'All Tabs' });
+      await arrow.focus();
+      await page.keyboard.press('Enter');
+      await all.waitFor();
+      expect(await all.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      // Mit der Tastatur geöffnet, ist der erste Eintrag hervorgehoben; nach oben geht es zum letzten, und er kommt ins Bild.
+      const highlighted = all.locator('.menu-item.highlighted');
+      expect(await highlighted.innerText()).toBe('Local');
+      await page.keyboard.press('ArrowUp');
+      await expect.poll(() => highlighted.innerText()).toBe(long);
+      expect(
+        await highlighted.evaluate((el) => {
+          const menu = el.closest('[role="menu"]')!.getBoundingClientRect();
+          const box = el.getBoundingClientRect();
+          return box.top >= menu.top - 1 && box.bottom <= menu.bottom + 1;
+        }),
+      ).toBe(true);
+      for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('Enter');
+      await expect.poll(() => activeTab(page, list)).toBe('Local (27)');
+      await expect.poll(() => inTerminal(page)).toBe(true);
+    });
+  });
+
   it('Terminal: ein langer Name wird mit „…“ gekürzt, der Tooltip zeigt ihn ganz; wenige Tabs brauchen keinen Pfeil', async () => {
     const { codium, page } = await launch({ 'notes.txt': 'hello\n' });
     await withApp(codium, async () => {
@@ -216,6 +377,15 @@ describe('Viele Tabs in Werkzeugfenstern', () => {
       await expect.poll(() => activeTab(page, list)).toBe(queries[9]);
       await expect.poll(() => inView(tab(page, list, queries[9]))).toBe(true);
       expect(await region(page, 'Find').locator('.find-match-row').innerText()).toContain(queries[9]);
+      // Der Fokus liegt in der neuen Trefferliste: Enter öffnet die Fundstelle (Review).
+      const inResults = () => page.evaluate(() => document.activeElement?.className === 'find-results');
+      await expect.poll(inResults).toBe(true);
+      // Ebenso nach einem Klick auf einen Reiter, wenn der Fokus vorher woanders lag.
+      await page.keyboard.press('Alt+1');
+      await expect.poll(inResults).toBe(false);
+      await tab(page, list, queries[8]).click();
+      await expect.poll(() => activeTab(page, list)).toBe(queries[8]);
+      await expect.poll(inResults).toBe(true);
     });
   });
 });

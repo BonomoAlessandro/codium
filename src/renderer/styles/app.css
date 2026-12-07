@@ -1138,8 +1138,11 @@ input[type='checkbox']:disabled {
   width: 100%;
 }
 
+/* Ein sehr langes Wort, etwa ein Klassenname als Suchtext, bricht um, statt das Menü breiter zu machen als erlaubt. */
 .menu-item-label {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .menu-item-shortcut {

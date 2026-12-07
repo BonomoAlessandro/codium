@@ -64,24 +64,59 @@ Dieses Ticket kam nach Ticket 34 dazu, auf Wunsch des Nutzers (2026-12-04). Beim
 - **Ursache** wie vermutet: Die Leiste lag in einem Bereich, der mit seinem Inhalt wuchs, und die Tabs durften schrumpfen und umbrechen. „Find“ hatte dasselbe Problem: Mit 16 Trefferlisten ragte die Leiste bis 1'653 px in ein 1'260 px breites Fenster.
 - **Aufbau des Kopfs:** Die Tabs stehen jetzt zwischen Titel und Knöpfen und geben als Einzige nach (`ToolWindowHeader`, Eigenschaft `tabs`). „+“ und Pfeil stehen neben der Leiste, rechts vom letzten sichtbaren Tab. Mit wenigen Tabs sieht der Kopf aus wie vorher.
 - **Eine Komponente für beide** (`src/renderer/project/ToolWindowTabs.tsx`): Terminal und „Find“ nutzen sie. Den Pfeil hat damit auch „Find“; verlangt war er dort nicht, er kostet aber nichts, und beide verhalten sich gleich. „Git“ hat nur zwei feste Reiter und bleibt, wie es ist.
-- **Ein Verhalten für alle Leisten** (`src/renderer/tabStrip.ts`): Mausrad, Überlauf und Einscrollen standen schon bei den Datei-Tabs (Ticket 06) und sind jetzt ein gemeinsamer Hook. Für die Datei-Tabs ändert sich nichts. Neu ist nur, dass auch beim Erscheinen des Pfeils eingescrollt wird: Er macht die Leiste schmaler, und der neue Tab im Terminal wäre sonst halb verdeckt. Bei den Datei-Tabs fiel das nie auf, weil sie beim Laden der Datei ohnehin noch einmal einscrollen.
+- **Ein Verhalten für alle Leisten** (`src/renderer/tabStrip.ts`): Mausrad, Überlauf und Einscrollen standen schon bei den Datei-Tabs (Ticket 06) und sind jetzt ein gemeinsamer Hook. Neu ist, dass auch beim Erscheinen des Pfeils eingescrollt wird: Er macht die Leiste schmaler, und der neue Tab im Terminal wäre sonst halb verdeckt. Bei den Datei-Tabs fiel das nie auf, weil sie beim Laden der Datei ohnehin noch einmal einscrollen.
+  - **Seit dem Review** springt die Leiste nicht mehr zum aktiven Tab zurück, wenn der Nutzer ihn aus dem Bild gescrollt hat und anderswo Tabs schliesst. Das gilt auch für die Datei-Tabs.
 - **Scrollbalken:** keiner, wie bei den Datei-Tabs. Der Kopf ist 32 px hoch und ein Tab 22 px; die 11 px hohe Greiffläche aus Ticket 34 läge auf den Titeln oder machte den Kopf höher. Das Mausrad, der Pfeil und das Einscrollen ersetzen ihn.
 - **Kreuz und Mittelklick:**
   - Das Kreuz eines Tabs wählt ihn nicht mehr aus, wie bei den Datei-Tabs. Sonst scrollte ein halb verdeckter Tab beim Druck ins Bild, und das Kreuz rutschte unter der Maus weg.
-  - Der Mittelklick startet nicht mehr das eigene Scrollen von Chromium, das es auf scrollbaren Flächen gibt.
+  - Der Mittelklick, auch auf das Kreuz, startet nicht das eigene Scrollen von Chromium, das es auf scrollbaren Flächen gibt.
+  - Trifft der zweite Klick eines Doppelklicks das Kreuz, weil der erste den Tab ins Bild gescrollt hat, gilt er dem Titel: Es wird umbenannt, nicht geschlossen. Zwei schnelle Klicks auf Kreuze schliessen weiter zwei Tabs.
+- **Fokus:** Nach dem Kreuz, nach einem Klick auf einen Tab und nach der Liste aller Tabs liegt er im aktiven Terminal bzw. in der Trefferliste.
 - **Langer Titel:** höchstens 240 px breit, mit „…“; der volle Titel steht im Tooltip, bei jedem Tab.
 
 ### Tests
 
-- **`test/ui/toolWindowTabs.test.ts`**, 3 Tests:
+- **`test/ui/toolWindowTabs.test.ts`**, 6 Tests:
   - **Terminal mit 30 Tabs:** Kopf 32 px hoch und ganz im Fenster; Titel, Leiste, „+“, Pfeil und „Hide“ nebeneinander ohne Überdeckung; alle Titel einzeilig. Nach jedem „+“ ist der neue Tab ganz zu sehen. Dazu Mausrad in beide Richtungen, Pfeil mit 30 Einträgen und Auswahl eines verdeckten Tabs samt Fokus im Terminal, Schliessen des aktiven und eines anderen Tabs, Kreuz am Rand, Mittelklick, Verbergen und „Open in Terminal“.
   - **Langer Name** nach dem Umbenennen.
   - **„Find“** mit 16 Trefferlisten.
+  - **Seit dem Review:**
+    - Fokus nach Kreuz, Klick und Liste, auch mit Escape, dem aktiven Eintrag und einem Kürzel;
+    - Doppelklick auf einen angeschnittenen Tab, Aufräumen ohne Springen, ein schmaleres Fenster;
+    - die Liste mit Tastatur und langem Wort.
 - **`test/ui/editorKeys.test.ts`:** Der Test zu vielen Datei-Tabs prüft jetzt nach jedem Öffnen, dass der neue Tab ganz zu sehen ist.
 - Am Stand vor dem Ticket sind alle drei neuen Tests rot.
 - **Gegenproben:** Rot werden sie auch ohne Einscrollen beim Pfeil, ohne Mausrad, mit einem Kreuz, das den Tab auswählt, mit dem eigenen Scrollen von Chromium beim Mittelklick, mit umbrechenden Titeln, mit einer Leiste, die nicht nachgibt, und mit einem Pfeil, der nicht wählt. Zwei blieben grün:
   - Ein eigener Zustand für „Werkzeugfenster wieder sichtbar“ war überflüssig und ist entfernt.
   - `flex: none` an den Tabs sagt nur ausdrücklich, was einzeilige Titel schon bewirken.
+  - Zu den Änderungen aus dem Review gibt es 13 weitere. Alle werden rot; eine erst, nachdem der Test zum Fokus geschärft war.
+
+## Review
+
+Ein zweiter Agent hat den Branch gegen Ticket, Spezifikation und Spielregeln geprüft. Die Befunde sind mit zuerst roten Tests belegt und dann behoben.
+
+**Muss behoben werden**
+
+1. **Das Kreuz eines nicht aktiven Terminals nahm dem aktiven den Fokus,** und die nächsten Tasten gingen ins Leere. Eine Folge davon, dass das Kreuz den Tab nicht mehr auswählt. Behoben: Der Druck auf das Kreuz nimmt niemandem den Fokus.
+2. **Ein Doppelklick zum Umbenennen konnte das Terminal schliessen.** Der erste Klick auf einen angeschnittenen Tab scrollt ihn ins Bild, und der zweite traf sein Kreuz. Die Shell endete samt Prozessbaum. Behoben.
+
+**Sollte behoben werden**
+
+3. **Mittelklick auf das Kreuz** startete weiter das Scrollen von Chromium. Behoben.
+4. **Die Liste aller Tabs gab den Fokus nicht zurück,** nach Escape, nach der Wahl des aktiven Tabs und in „Find“ nach jeder Wahl. Behoben.
+5. **Die Leiste sprang nach jedem geschlossenen Tab zum aktiven zurück.** Beim Aufräumen vieler Tabs störte das. Behoben, auch für die Datei-Tabs.
+6. **Ein zweiter Klick auf den Pfeil schloss die Liste nicht.** Behoben, auch bei den Datei-Tabs.
+7. **Ein langes Wort sprengte das Menü,** etwa ein Klassenname als Suchtext. Es bricht jetzt um, in allen Menüs.
+
+**Hinweise**
+
+8. **Die lange Liste lag über ihrem Pfeil.** Ein Menü an einem Knopf geht jetzt auf der Seite mit mehr Platz auf und ist höchstens so hoch. Das gilt für alle Menüs an einem Knopf.
+9. **Tastatur im langen Menü:** Der hervorgehobene Eintrag kommt ins Bild. Mit der Tastatur geöffnet, ist der erste hervorgehoben.
+10. **„Immer ganz zu sehen“ stimmte nicht,** wenn das Fenster schmaler wird. Jetzt scrollt die Leiste nach.
+11. **`data-key` an den Datei-Tabs** las niemand mehr. Entfernt.
+12. **Gleiche Titel im Menü** lassen sich nicht unterscheiden, und der aktive Tab ist nicht markiert. Nicht geändert: Wer Terminals unterscheiden will, benennt sie um. Dasselbe gilt für eine Shell, die bei offener Liste endet; die Einträge rücken nach, gewählt wird aber immer der Tab, der unter der Maus steht.
+13. **Fokus nach einem Klick auf einen Tab:** Er geht jetzt immer in den Inhalt, auch beim schon aktiven Tab und wenn er vorher im Editor oder im Dateibaum lag. In „Find“ wäre er nach der Behebung von Punkt 1 dort geblieben; das fand eine Gegenprobe.
+14. **Tests:** Mindestbreite und der Kopf von „Git“ sind nicht eigens geprüft. Ein schmaleres Fenster mit 900 px ist es jetzt.
 
 ## Hinweise
 

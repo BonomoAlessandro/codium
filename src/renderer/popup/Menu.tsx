@@ -145,6 +145,17 @@ export function Menu({
     let top = point ? point.y : (r?.bottom ?? 0) + GAP;
     // Unten zu wenig Platz: über der Stelle aufgehen, wie unter Windows üblich.
     if (point && top + el.offsetHeight > window.innerHeight - MARGIN) top = point.y - el.offsetHeight;
+    // An einem Element: auf der Seite mit mehr Platz und höchstens so hoch. Läge das Menü über ihm, liesse es sich mit einem
+    // zweiten Klick nicht schliessen, und ein Doppelklick träfe irgendeinen Eintrag (Ticket 41, Review).
+    if (r) {
+      const below = window.innerHeight - MARGIN - top;
+      const above = r.top - GAP - MARGIN;
+      if (el.offsetHeight > below) {
+        const frame = el.offsetHeight - Number.parseFloat(getComputedStyle(el).height);
+        el.style.maxHeight = `${Math.max(above, below) - frame}px`;
+        if (above > below) top = r.top - GAP - el.offsetHeight;
+      }
+    }
     el.style.left = `${clamp(left, MARGIN, window.innerWidth - el.offsetWidth - MARGIN)}px`;
     el.style.top = `${clamp(top, MARGIN, window.innerHeight - el.offsetHeight - MARGIN)}px`;
     el.focus({ preventScroll: true });
@@ -252,8 +263,11 @@ function MenuPanel({
       if (!action) return;
       e.preventDefault();
       e.stopPropagation();
-      if (action.type === 'highlight') setHighlighted(action.index);
-      else if (action.type === 'choose') activate(action.index, true);
+      if (action.type === 'highlight') {
+        setHighlighted(action.index);
+        // Nur mit der Tastatur: Unter der Maus soll ein langes Menü nicht von selbst scrollen.
+        itemRefs.current.get(action.index)?.scrollIntoView({ block: 'nearest' });
+      } else if (action.type === 'choose') activate(action.index, true);
       else if (e.key === 'Escape' && onCloseSelf) onCloseSelf();
       else onCloseAll();
     };

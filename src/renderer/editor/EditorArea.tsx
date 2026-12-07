@@ -1684,7 +1684,6 @@ export const EditorArea = forwardRef<EditorAreaHandle, EditorAreaProps>(function
               return (
                 <div
                   key={key}
-                  data-key={key}
                   role="tab"
                   className={`editor-tab${isActive ? ' active' : ''}${tab.pinned ? ' pinned' : ''}`}
                   aria-selected={isActive}
@@ -1749,7 +1748,11 @@ export const EditorArea = forwardRef<EditorAreaHandle, EditorAreaProps>(function
               aria-label="Show All Tabs"
               title="Show All Tabs"
               aria-haspopup="menu"
-              onClick={(e) => setMenu({ kind: 'all', anchor: e.currentTarget })}
+              aria-expanded={menu?.kind === 'all'}
+              onClick={(e) => {
+                const anchor = e.currentTarget;
+                setMenu((open) => (open?.kind === 'all' ? null : { kind: 'all', anchor }));
+              }}
             >
               <ChevronDownIcon />
             </button>
