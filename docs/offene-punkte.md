@@ -151,6 +151,11 @@ Stand 2026-11-25, nach Ticket 28. Gelegentlich rot, einzeln jeweils grün:
   dem Review) einmal im vollen Lauf nach 44 s rot, auf einem nebenher belasteten Rechner, ohne Standby; die Meldung ist
   nicht festgehalten. Einzeln danach 3 von 3 grün, der nächste volle Lauf grün. Der Test misst ein Verhältnis zu einer
   Vergleichsarbeit, damit Last sich aufhebt; beobachten, ob das genügt.
+  Kurz darauf, nach dem Merge, noch einmal zusammen mit zwei weiteren zeitkritischen Tests: „verwirft gepufferte
+  Dateiänderungen …“ (`languageRestart.test.ts`) und „schreibt beim Absturz Server, Art, Programm …“
+  (`languageServerLog.test.ts`), je nach 17 bis 19 s. Der Code war derselbe wie im grünen Lauf davor, aus dem Checkout lief
+  nichts mehr, Standby gab es keinen. Danach 3 von 3 vollen Läufen grün, mit 94 bis 102 s aber langsamer als sonst (55 bis
+  73 s). Die Ursache der Last ist nicht bekannt.
 - Langsam: einmal 4 Terminal-Tests; einmal ein Absturz des Test-Workers in `terminal.test.ts` (0xC0000005, node-pty).
 
 Behoben am 2026-11-24 (Ticket 27, Ursachen und Messungen dort):

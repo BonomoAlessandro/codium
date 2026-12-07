@@ -99,6 +99,7 @@ Dieses Ticket kam nach Ticket 34 dazu, auf Wunsch des Nutzers (2026-12-04). Beim
   - `npm run test:ui` (ab 13:19): 36 Dateien, 137 Tests grün, 1'034 s. Der Rechner war nebenher belastet.
   - `npm test`, erster Lauf: 632 von 633. Rot war „bewertet 100 000 Pfade schnell genug für jeden Tastendruck“ (`search.test.ts`) nach 44 s. Der geprüfte Code ist gegenüber `main` unverändert. Einzeln danach 3 von 3 grün; nachgetragen in `offene-punkte.md` unter „Wackelige Tests“.
   - `npm test`, zweiter Lauf: 67 Dateien, 633 Tests grün.
+- **Nach dem Merge auf `main`:** `npm test` zuerst 630 von 633, mit drei zeitkritischen Tests des Kerns, an dem dieses Ticket nichts ändert. Danach dreimal hintereinander 633 Tests grün; Einzelheiten in `offene-punkte.md`.
 
 ## Review
 
