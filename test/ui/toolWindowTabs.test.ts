@@ -347,7 +347,9 @@ describe('Viele Tabs in Werkzeugfenstern', () => {
       expect(await renamed.getAttribute('title')).toBe(long);
       const title = renamed.locator('.find-tab-title');
       expect(await title.evaluate((el) => [el.scrollWidth > el.clientWidth, getComputedStyle(el).textOverflow])).toEqual([true, 'ellipsis']);
-      expect((await renamed.boundingBox())!.width).toBeLessThanOrEqual(240.5);
+      // Die Fläche ist höchstens 240 px breit; der Abstand zum nächsten Tab (Ticket 42) kommt dazu.
+      const face = await renamed.evaluate((el) => Number.parseFloat(getComputedStyle(el, '::before').width));
+      expect(face).toBeCloseTo(240, 0);
       expect(await region(page, 'Terminal').getByRole('button', { name: 'Show All Tabs' }).count()).toBe(0);
       await expectHeader(page, 'Terminal', list, ['New Terminal', 'Hide']);
     });

@@ -133,6 +133,8 @@ Stand 2026-11-25, nach Ticket 28. Gelegentlich rot, einzeln jeweils grün:
   grün.
   Am 2026-12-07 (Ticket 38, vor dem Review) wieder in einem vollen Lauf, in „aufgeklappte Ordner überstehen einen
   Neustart“ (`fileTree.test.ts`): Der erste Doppelklick im Dateibaum hing 30 s, vor jedem Schliessen.
+  Am 2026-12-07 (Ticket 42, vor dem Review) dasselbe mit einem einfachen Klick, in „Nach dem Kreuz, einem Klick auf einen
+  Tab …“ (`toolWindowTabs.test.ts`): Er hing 30 s beim Öffnen der Terminals. Danach 6 von 6 grün.
 - UI: „setzt mit „Rollback…“ nach Rückfrage den alten Inhalt zurück …“ (`commit.test.ts`) und „findet mit Ctrl + Shift +
   F Text im Projekt …“ (`search.test.ts`): Die Datei war nach 1 s noch nicht zurückgesetzt bzw. die Trefferliste nach
   1 s noch leer. Am 2026-11-25 (Ticket 28) „Rollback“ in zwei vollen Läufen (einer mit Standby am Ende, einer ohne),

@@ -617,7 +617,8 @@ input[type='checkbox']:disabled {
   display: flex;
   flex: 1;
   min-width: 0;
-  padding: 0 4px;
+  /* Die Fläche des ersten Tabs beginnt 5 px neben dem Rand. */
+  padding: 0 calc(5px - var(--tab-gap) / 2);
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -645,7 +646,7 @@ input[type='checkbox']:disabled {
   align-items: center;
   gap: 6px;
   max-width: 320px;
-  padding: 0 6px 0 10px;
+  padding: 0 calc(5px + var(--tab-gap) / 2) 0 calc(9px + var(--tab-gap) / 2);
   color: var(--text-tab);
   white-space: nowrap;
   cursor: default;
@@ -655,7 +656,7 @@ input[type='checkbox']:disabled {
 .editor-tab::before {
   content: '';
   position: absolute;
-  inset: 5px 1px;
+  inset: 5px calc(var(--tab-gap) / 2);
   border-radius: var(--radius-m);
 }
 
@@ -1712,7 +1713,6 @@ input[type='checkbox']:disabled {
    eine ist der Kopf zu niedrig. */
 .find-tabs {
   display: flex;
-  gap: 2px;
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
@@ -1724,17 +1724,29 @@ input[type='checkbox']:disabled {
 }
 
 .find-tab {
+  position: relative;
   display: flex;
   flex: none;
   align-items: center;
   gap: 4px;
   box-sizing: border-box;
-  max-width: 240px;
-  padding: 2px 4px 2px 8px;
+  max-width: calc(240px + var(--tab-gap));
+  padding: 2px calc(4px + var(--tab-gap) / 2) 2px calc(8px + var(--tab-gap) / 2);
   color: var(--text-muted);
   white-space: nowrap;
-  border-radius: var(--radius-s);
   cursor: default;
+}
+
+/* Die runde Fläche wie bei den Datei-Tabs; die Inhalte liegen darüber. */
+.find-tab::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(var(--tab-gap) / 2);
+  border-radius: var(--radius-s);
+}
+
+.find-tab > * {
+  position: relative;
 }
 
 .find-tab-title {
@@ -1745,6 +1757,9 @@ input[type='checkbox']:disabled {
 
 .find-tab.active {
   color: var(--text);
+}
+
+.find-tab.active::before {
   background: var(--bg-selected);
 }
 

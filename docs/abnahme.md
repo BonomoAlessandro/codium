@@ -197,6 +197,8 @@ Geprüft wird die installierte App (`release\Codium Setup <version>.exe`), ausse
 - [ ] Mit vielen Terminals bleibt der Kopf ruhig; „+“ und „Hide“ sind immer da. (41)
 - [ ] Mausrad, Pfeil und Klick auf einen Tab führen schnell zum gesuchten Terminal, ebenso zur gesuchten Trefferliste in „Find“. (41)
 - [ ] Ein langer Name nach dem Umbenennen wird sauber gekürzt. (41)
+- [ ] Mit mehreren offenen Dateien sind die Tabs klar voneinander getrennt, auch wenn die Maus neben dem aktiven Tab steht. Die Leiste wirkt nicht zu locker, und es passen noch genug Tabs hinein. (42)
+- [ ] Die Tabs in „Terminal“, „Find“ und „Git“ haben denselben Abstand. (42)
 - [ ] In einem echten Projekt sehen JSON-, JavaScript-, JSX- und Markdown-Dateien im Baum aus wie in IntelliJ, mit vollem Namen samt Endung; ebenso TypeScript, TSX, CSS, HTML, XML, `pom.xml`, `.properties`, YAML und `.gitignore`. (35)
 - [ ] Die Symbole sind bei 100 % und 150 % klar, auch die Schrift in JS, TS und CSS und auf der ausgewählten Zeile, und sie passen in Tabs, „Recent Files“ und „Go to File“. (35)
 - [ ] Eine Git-Farbe färbt nur den Namen; das Symbol behält seine Farbe. (35)
