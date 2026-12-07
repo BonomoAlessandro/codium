@@ -70,7 +70,7 @@ Die Tickets zerlegen die [Spezifikation](../specs/codium-v1.md) in Abschnitte, d
 
 ## Übersicht
 
-Stand 2026-12-07: Codium 1 ist abgeschlossen, Tickets 01 bis 23 erledigt. Die Abnahme von Hand macht der Nutzer im Alltag ([Prüfliste](../abnahme.md)); Abweichungen werden neue Tickets. Auch die später dazugekommenen Tickets 24 bis 41 sind erledigt. Bei Ticket 30 (Absturz des TypeScript-Servers) blieb die Ursache offen; dank seines Protokolls ist sie inzwischen gefunden und in Ticket 36 behoben. Offene Tickets gibt es zurzeit keine. Offene Punkte, Entscheide und bekannte Grenzen: [offene-punkte.md](../offene-punkte.md).
+Stand 2026-12-07: Codium 1 ist abgeschlossen, Tickets 01 bis 23 erledigt. Die Abnahme von Hand macht der Nutzer im Alltag ([Prüfliste](../abnahme.md)); Abweichungen werden neue Tickets. Auch die später dazugekommenen Tickets 24 bis 41 sind erledigt. Bei Ticket 30 (Absturz des TypeScript-Servers) blieb die Ursache offen; dank seines Protokolls ist sie inzwischen gefunden und in Ticket 36 behoben. Offen ist Ticket 42 (etwas mehr Abstand zwischen den Datei-Tabs). Offene Punkte, Entscheide und bekannte Grenzen: [offene-punkte.md](../offene-punkte.md).
 
 | Nr. | Ticket | Typ | Blockiert durch | Etappe | Stand |
 |---|---|---|---|---|---|
@@ -115,6 +115,7 @@ Stand 2026-12-07: Codium 1 ist abgeschlossen, Tickets 01 bis 23 erledigt. Die Ab
 | 39 | [Monacos eingebaute dompurify-Kopie auf die aktuelle Version heben](39-dompurify-in-monaco.md) | AFK | – | – | erledigt |
 | 40 | [Typpakete von npm (ATA) in allen Testläufen abschalten](40-typpakete-in-tests-abschalten.md) | AFK | – | – | erledigt |
 | 41 | [Viele Tabs im Terminal und in „Find“: Leiste scrollt, Titel bleiben einzeilig, Knöpfe bleiben sichtbar](41-werkzeugfenster-tabs-ueberlauf.md) | AFK | – | – | erledigt |
+| 42 | [Etwas mehr Abstand zwischen den Datei-Tabs](42-abstand-datei-tabs.md) | HITL | – | – | offen |
 
 ```mermaid
 flowchart LR
@@ -172,6 +173,7 @@ flowchart LR
   T39[39 dompurify in Monaco]
   T40[40 ATA in Tests aus]
   T41[41 Viele Tabs im Terminal und in Find]
+  T42[42 Abstand der Datei-Tabs]
   T30 --> T36
 ```
 
