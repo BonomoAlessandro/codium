@@ -1,6 +1,6 @@
 # 42 – Etwas mehr Abstand zwischen den Datei-Tabs
 
-Status: `ready-for-human` · Typ: HITL
+Status: `erledigt` (2026-12-07) · Typ: HITL
 Blockiert durch: –
 User Stories: ergänzt „Editor und Tabs“ und „Oberfläche und Werkzeugfenster“ (Stil des neuen IntelliJ)
 Spezifikation: „Oberfläche“ (Design), „Editor, Tabs und Speichern“
@@ -55,11 +55,11 @@ Typ HITL, weil es ums Aussehen geht und „ein wenig“ sich am Bild entscheidet
 
 ## Akzeptanzkriterien
 
-- [ ] Die Bilder wurden dem Nutzer vorgelegt, und seine Entscheidung steht im Ticket.
-- [ ] Ein Playwright-Test im Testmodus misst den freigegebenen Abstand zwischen den Flächen zweier benachbarter Tabs, und dass ein Klick dazwischen einen Tab wählt.
-- [ ] Der Wert steht als Design-Variable in `tokens.css`.
-- [ ] Viele Tabs verhalten sich wie bisher: Die Leiste scrollt, ein neuer oder ausgewählter Tab ist ganz zu sehen, und der Pfeil listet alle (Tickets 06 und 41, `test/ui/editorKeys.test.ts`).
-- [ ] `npm run typecheck`, `npm test` und `npm run test:ui` sind grün.
+- [x] Die Bilder wurden dem Nutzer vorgelegt, und seine Entscheidung steht im Ticket.
+- [x] Ein Playwright-Test im Testmodus misst den freigegebenen Abstand zwischen den Flächen zweier benachbarter Tabs, und dass ein Klick dazwischen einen Tab wählt.
+- [x] Der Wert steht als Design-Variable in `tokens.css`.
+- [x] Viele Tabs verhalten sich wie bisher: Die Leiste scrollt, ein neuer oder ausgewählter Tab ist ganz zu sehen, und der Pfeil listet alle (Tickets 06 und 41, `test/ui/editorKeys.test.ts`).
+- [x] `npm run typecheck`, `npm test` und `npm run test:ui` sind grün.
 
 ## Abnahme von Hand
 
@@ -90,6 +90,14 @@ Dem Nutzer lagen Bilder mit 2 px (heute), 4, 6 und 8 px vor, bei 100 % und 150 %
   - In allen vier Leisten (seit dem Review): Gefärbt ist nur die Fläche des aktiven Tabs bzw. des Datei-Tabs unter der Maus, nie der Abstand daneben, und Name, Symbol und Kreuz liegen über ihr.
 - **`test/ui/toolWindowTabs.test.ts`:** Die Höchstbreite von 240 px wird jetzt an der Fläche gemessen.
 - **Gegenproben:** 7, alle rot: Variable auf 4 px, Abstand als Lücke zwischen den Tabs (beide Leisten), Innenabstand ohne Zuwachs, erste Fläche eingerückt, Fläche ohne Abstand, Höchstbreite ohne den Abstand. Dazu 4 zum Review, ebenfalls rot: Farbe am ganzen Tab, aktiver Tab ohne Farbe, Inhalt unter der Fläche (beide Leisten).
+
+### Testläufe (2026-12-07, nach dem Review)
+
+- `npm run typecheck`: sauber.
+- `npm test`: 67 Dateien, 633 Tests grün.
+- `npm run test:ui`, 37 Dateien mit 139 Tests:
+  - Erster und zweiter Lauf: je 138 von 139. Beide Male hing Playwright 30 s beim ersten Klick nach dem Start, in `tabGap.test.ts` auf „Terminal“ und in `layout.test.ts` auf den Projektnamen. Mit dem Abstand hat das nichts zu tun; die Ursache ist nicht gefunden. Messungen dazu stehen in `offene-punkte.md` unter „Wackelige Tests“.
+  - Dritter Lauf (ab 15:44): 139 von 139 grün, 708 s.
 
 ## Review
 
