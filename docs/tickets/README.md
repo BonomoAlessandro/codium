@@ -70,7 +70,7 @@ Die Tickets zerlegen die [Spezifikation](../specs/codium-v1.md) in Abschnitte, d
 
 ## Übersicht
 
-Stand 2026-12-07: Codium 1 ist abgeschlossen, Tickets 01 bis 23 erledigt. Die Abnahme von Hand macht der Nutzer im Alltag ([Prüfliste](../abnahme.md)); Abweichungen werden neue Tickets. Auch die später dazugekommenen Tickets 24 bis 41 sind erledigt. Bei Ticket 30 (Absturz des TypeScript-Servers) blieb die Ursache offen; dank seines Protokolls ist sie inzwischen gefunden und in Ticket 36 behoben. Offen sind die Tickets 42 (etwas mehr Abstand zwischen den Datei-Tabs), 43 (schönere Dialoge), 44 (Dateien per Drag-and-drop verschieben), 45 (Projekt in diesem oder einem neuen Fenster öffnen) und 46 (Code in der Markdown-Vorschau). Offene Punkte, Entscheide und bekannte Grenzen: [offene-punkte.md](../offene-punkte.md).
+Stand 2026-12-07: Codium 1 ist abgeschlossen, Tickets 01 bis 23 erledigt. Die Abnahme von Hand macht der Nutzer im Alltag ([Prüfliste](../abnahme.md)); Abweichungen werden neue Tickets. Auch die später dazugekommenen Tickets 24 bis 42 sind erledigt. Bei Ticket 30 (Absturz des TypeScript-Servers) blieb die Ursache offen; dank seines Protokolls ist sie inzwischen gefunden und in Ticket 36 behoben. Offen sind die Tickets 43 (schönere Dialoge), 44 (Dateien per Drag-and-drop verschieben), 45 (Projekt in diesem oder einem neuen Fenster öffnen) und 46 (Code in der Markdown-Vorschau). Offene Punkte, Entscheide und bekannte Grenzen: [offene-punkte.md](../offene-punkte.md).
 
 | Nr. | Ticket | Typ | Blockiert durch | Etappe | Stand |
 |---|---|---|---|---|---|
@@ -115,7 +115,7 @@ Stand 2026-12-07: Codium 1 ist abgeschlossen, Tickets 01 bis 23 erledigt. Die Ab
 | 39 | [Monacos eingebaute dompurify-Kopie auf die aktuelle Version heben](39-dompurify-in-monaco.md) | AFK | – | – | erledigt |
 | 40 | [Typpakete von npm (ATA) in allen Testläufen abschalten](40-typpakete-in-tests-abschalten.md) | AFK | – | – | erledigt |
 | 41 | [Viele Tabs im Terminal und in „Find“: Leiste scrollt, Titel bleiben einzeilig, Knöpfe bleiben sichtbar](41-werkzeugfenster-tabs-ueberlauf.md) | AFK | – | – | erledigt |
-| 42 | [Etwas mehr Abstand zwischen den Datei-Tabs](42-abstand-datei-tabs.md) | HITL | – | – | offen |
+| 42 | [Etwas mehr Abstand zwischen den Datei-Tabs](42-abstand-datei-tabs.md) | HITL | – | – | erledigt |
 | 43 | [Schönere Dialoge, zum Beispiel beim Löschen einer Datei](43-dialoge-verschoenern.md) | HITL | – | – | offen |
 | 44 | [Dateien und Ordner im Dateibaum per Drag-and-drop verschieben](44-dateien-per-drag-and-drop-verschieben.md) | AFK | – | – | offen |
 | 45 | [Weiteres Projekt öffnen: Auswahl zwischen diesem und einem neuen Fenster](45-projekt-in-diesem-oder-neuem-fenster.md) | AFK | – | – | offen |

@@ -51,6 +51,8 @@ erklären die Hintergründe.
   gelassen (Entscheid des Nutzers 2026-11-30; 12).
 - Umbenennen einer offenen Datei verliert ihren Rückgängig-Verlauf (Monaco führt Modelle unter ihrer Adresse; 05).
 - Ctrl + Tab wechselt ohne Umschaltliste (IntelliJ zeigt eine; 06).
+- Bei sehr langen Dateinamen ist der Schliessen-Knopf im Datei-Tab nur 12 statt 18 px breit: Er gibt mit dem Namen nach
+  (`.editor-tab-close` ohne `flex: none`; gefunden im Review von Ticket 42, schon vorher so).
 - Schreibt ein anderes Programm genau zwischen der Stand-Prüfung und dem Schreiben, geht dessen Änderung verloren (07).
 - Wird eine Datei mit ungespeicherten Eingaben gelöscht, schliesst ihr Tab und die Eingaben sind weg (Spezifikation; 07).
 - Eine `.gitignore` über dem Projektordner gilt nur, wenn das Projekt in einem Repository liegt, wie bei Git (08).
@@ -133,6 +135,15 @@ Stand 2026-11-25, nach Ticket 28. Gelegentlich rot, einzeln jeweils grün:
   grün.
   Am 2026-12-07 (Ticket 38, vor dem Review) wieder in einem vollen Lauf, in „aufgeklappte Ordner überstehen einen
   Neustart“ (`fileTree.test.ts`): Der erste Doppelklick im Dateibaum hing 30 s, vor jedem Schliessen.
+  Am 2026-12-07 (Ticket 42, vor dem Review) dasselbe mit einem einfachen Klick, in „Nach dem Kreuz, einem Klick auf einen
+  Tab …“ (`toolWindowTabs.test.ts`): Er hing 30 s beim Öffnen der Terminals. Danach 6 von 6 grün.
+  Nach dem Review in zwei vollen Läufen hintereinander je einmal, immer beim ersten Klick nach dem Start: auf „Terminal“
+  (`tabGap.test.ts`, einzeln danach 8 von 8 grün) und auf den Projektnamen („ein offenes Projektmenü schliesst sich vor
+  einem Alt-Kürzel …“, `layout.test.ts`). Kein Standby im ersten Lauf, geringe Last. Messungen dazu, beide ohne Befund:
+  - 100 Starts mit sofortigem erstem Klick: keiner hing, das Fenster war jedes Mal schon gezeigt.
+  - Ein ganz verborgenes Fenster nimmt Klicks trotzdem an, und in 12 Starts war die Seite in den ersten 6 s immer
+    sichtbar und zeichnete (längste Pause 186 ms). Ein noch nicht gezeigtes oder als verdeckt geltendes Fenster erklärt
+    das Hängen also nicht.
 - UI: „setzt mit „Rollback…“ nach Rückfrage den alten Inhalt zurück …“ (`commit.test.ts`) und „findet mit Ctrl + Shift +
   F Text im Projekt …“ (`search.test.ts`): Die Datei war nach 1 s noch nicht zurückgesetzt bzw. die Trefferliste nach
   1 s noch leer. Am 2026-11-25 (Ticket 28) „Rollback“ in zwei vollen Läufen (einer mit Standby am Ende, einer ohne),

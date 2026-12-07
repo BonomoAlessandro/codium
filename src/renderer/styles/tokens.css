@@ -22,6 +22,9 @@
   --statusbar-height: 24px;
   --tool-window-header-height: 32px;
   --editor-tabs-height: 38px;
+  /* Abstand zwischen den runden Flächen zweier Tabs, bei den Datei-Tabs und im Kopf der Werkzeugfenster (Ticket 42). Er
+     liegt je zur Hälfte in den beiden Tabs: Sie stossen aneinander, und ein Klick dazwischen trifft immer einen. */
+  --tab-gap: 6px;
 
   /* Rundungen (Ticket 25). Alle Radien in app.css nutzen diese Werte; feste Werte nur für Kreise (50%) und bewusst
      eckige Stellen (0). */
