@@ -1,6 +1,6 @@
 # 38 – Datenbank: Rückfrage beim Schliessen des Fensters und bei „Exit“ mit offenen Tabellen-Änderungen
 
-Status: `ready-for-agent` · Typ: AFK
+Status: `erledigt` (2026-12-07) · Typ: AFK
 Blockiert durch: –
 User Stories: 166, 167 (Datenbank)
 Spezifikation: „Datenbank“ (Bearbeiten), „Oberfläche“ (Rückfragen), Fenster und Beenden
@@ -45,15 +45,15 @@ Dieses Ticket kam nach Ticket 36 dazu, auf Entscheid des Nutzers zum offenen Pun
 
 ## Akzeptanzkriterien
 
-- [ ] Ein Playwright-Test im Testmodus mit dem Test-PostgreSQL prüft:
+- [x] Ein Playwright-Test im Testmodus mit dem Test-PostgreSQL prüft:
   - Mit offener Änderung in einer Tabelle zeigt das Schliessen des Fensters die Rückfrage mit dem Namen der Tabelle.
   - „Cancel“ lässt Fenster und Änderung bestehen.
   - „Discard“ schliesst das Fenster.
-- [ ] Ein Test prüft dasselbe für „Exit“, auch mit zwei Fenstern, von denen eines offene Änderungen hat: Abbrechen schliesst keines.
-- [ ] Ein Test prüft, dass ohne offene Änderungen keine Rückfrage kommt und das Fenster schliesst wie bisher.
-- [ ] Ein Test prüft die Frist bei einer Oberfläche, die nicht antwortet, soweit sich das im Testmodus nachstellen lässt.
-- [ ] Die bestehenden Tests zum Schliessen, Beenden und Wiederöffnen bleiben grün.
-- [ ] `npm run typecheck`, `npm test` und `npm run test:ui` sind grün.
+- [x] Ein Test prüft dasselbe für „Exit“, auch mit zwei Fenstern, von denen eines offene Änderungen hat: Abbrechen schliesst keines.
+- [x] Ein Test prüft, dass ohne offene Änderungen keine Rückfrage kommt und das Fenster schliesst wie bisher.
+- [x] Ein Test prüft die Frist bei einer Oberfläche, die nicht antwortet, soweit sich das im Testmodus nachstellen lässt.
+- [x] Die bestehenden Tests zum Schliessen, Beenden und Wiederöffnen bleiben grün.
+- [x] `npm run typecheck`, `npm test` und `npm run test:ui` sind grün.
 
 ## Abnahme von Hand
 
@@ -130,6 +130,16 @@ Ohne offene Änderungen bleibt es bei einer Runde mit denselben Nachrichten wie 
 - **Wackeln gefunden und geklärt:** Der Test zur hängenden Oberfläche mass zuerst bis zum Ende des Prozesses und brauchte dafür manchmal 10 bis 17 s statt 3 s.
   - Ein Protokoll der Phasen zeigte, dass Codium auch dann nach 3,03 s fertig war. Node wartete danach noch auf den Debugger von Playwright („Waiting for the debugger to disconnect…“).
   - Jetzt misst der Test, wann das Fenster zu ist, und ein drittes Fenster hält Codium offen.
+
+### Testläufe (2026-12-07)
+
+- `npm run typecheck`: sauber, vor und nach dem Review.
+- **Vor dem Review:**
+  - `npm test`: 67 Dateien, 628 Tests grün.
+  - `npm run test:ui` (ab 09:49): 126 von 127, 648 s. Rot war „aufgeklappte Ordner überstehen einen Neustart“ (`fileTree.test.ts`): Der erste Doppelklick hing 30 s in Playwright, bevor etwas geschlossen wurde. Das Bild ist bekannt und in `offene-punkte.md` unter „Wackelige Tests“ nachgetragen.
+- **Nach dem Review,** nacheinander und ohne andere Arbeit auf dem Rechner:
+  - `npm test`: 67 Dateien, 633 Tests grün.
+  - `npm run test:ui` (ab 10:31): 35 Dateien, 131 Tests grün, 642 s.
 
 ## Review
 
