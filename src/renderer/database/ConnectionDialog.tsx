@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { CodiumApi, DbConnection, DbConnectionInput } from '../../shared/types';
 import { errorText } from '../errors';
-import { keepFocusInside } from '../popup/Dialogs';
+import { isTopDialog, keepFocusInside } from '../popup/Dialogs';
 
 interface ConnectionDialogProps {
   api: CodiumApi;
@@ -39,6 +39,7 @@ export function ConnectionDialog({ api, connection, onSaved, onClose }: Connecti
   useEffect(() => {
     previousFocus.current = document.activeElement;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!isTopDialog(dialogRef.current)) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();

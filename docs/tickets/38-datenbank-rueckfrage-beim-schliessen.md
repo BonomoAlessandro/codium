@@ -60,6 +60,58 @@ Dieses Ticket kam nach Ticket 36 dazu, auf Entscheid des Nutzers zum offenen Pun
 - [ ] Eine Zelle ändern, ohne zu speichern, und das Fenster über das X schliessen: Codium fragt nach. „Cancel“ behält die Änderung.
 - [ ] Dasselbe mit „Exit“ aus dem Projektmenü.
 
+## Umsetzung (Agent, 2026-12-07)
+
+### Wege, die ein Projektfenster schliessen
+
+| Weg | Rückfrage |
+|---|---|
+| Kreuz, Alt + F4, „Fenster schliessen“ und „Alle Fenster schliessen“ in der Taskleiste | ja, je Fenster (Ereignis `close`) |
+| „Exit“ im Projektmenü (`app.exit`) | ja, über alle Fenster |
+| Schliessen des letzten Fensters, das Codium beendet | ja, mit dem Fenster; das Beenden danach fragt nicht noch einmal |
+| Abmelden, Herunterfahren | nein (ausserhalb des Umfangs): Codium speichert die Datei-Tabs wie bisher und endet; offene Tabellen-Änderungen sind verloren. Eine gerade offene Rückfrage hält das nicht auf. |
+| Installer über ein laufendes Codium | nein: Er fragt selbst und beendet dann den Prozess (gelesen in der Vorlage von electron-builder, `allowOnlyOneInstallerInstance.nsh`) |
+| „Reload“ im Menü der Entwicklungsversion | nein; die installierte App hat kein Menü |
+
+Ein Projekt öffnen oder klonen ersetzt kein Fenster, sondern öffnet ein neues. Einen weiteren Weg, der ein Fenster samt Tabs ersetzt, gibt es nicht.
+
+### Ablauf
+
+Er setzt auf dem Speichern vor dem Schliessen auf (Ticket 07). Das Gespräch mit den Fenstern steht in `src/main/core/windowClosing.ts`, die Entscheide in `AppCore` (`prepareToClose`, `closeRequested`, `exit`).
+
+1. **Speichern:** Der Kern bittet die Fenster mit `editor.flushRequest`, ihre Tabs zu speichern. Hat ein Fenster offene Tabellen-Änderungen, meldet es das sofort, ohne auf das Speichern zu warten. Sonst könnte ein langsames Laufwerk die Frist aufbrauchen, und das Fenster schlösse ungefragt.
+2. **Fragen:** Das Fenster bekommt `window.confirmClose` und bestätigt, dass es fragt. Ab dann gibt es keine Frist. Der Kern holt es nach vorne.
+3. **Noch eine Runde:** Nach den Antworten beginnt es bei 1., bis nirgends mehr Unbestätigtes offen ist. So zählen auch Änderungen, die während einer Frage in einem anderen Fenster entstehen, und alles bis dahin Getippte ist gespeichert.
+
+Ohne offene Änderungen bleibt es bei einer Runde mit denselben Nachrichten wie vorher.
+
+### Entscheide
+
+- **Frist: 3 s**, dieselbe wie fürs Speichern (`DEFAULT_FLUSH_TIMEOUT_MS`).
+  - Antwortet ein Fenster von Anfang an nicht, schliesst es nach einer Frist, nicht nach zweien.
+  - Hängt es erst während der Frage, schliesst es 3 s nach dem nächsten Versuch (Kreuz oder „Exit“): Jeder Versuch verlangt eine neue Bestätigung, dass es noch fragt. Ohne das liesse sich ein solches Fenster nie mehr schliessen.
+- **Mehrere Fenster bei „Exit“** wie im Ticket verlangt. Die Reihenfolge ist das Fenster, aus dem „Exit“ kam, dann nach der letzten Benutzung. „Discard“ in einem Fenster verwirft erst mit dem Beenden; bricht der Nutzer beim nächsten ab, ist noch alles da.
+- **Das Kreuz während „Exit“ fragt:** Am fragenden Fenster erinnert es nur; geschlossen wird mit dem Beenden, und das Projekt gilt weiter als offen.
+- **Zweiter Start während „Exit“:** Während Codium noch speichert, startet es danach neu, wie bisher. Während es fragt, zeigt der zweite Start nur die Frage.
+- **Beschriftung:** „Discard and Close“ und „Discard and Exit“, wie der Knopf beim Schliessen des Tabs („Discard and Close“), statt nur „Discard“. So steht auf dem Knopf, was er tut.
+- **Begonnene Eingaben zählen mit:** Alt + F4 und das Kreuz nehmen einer Zelle den Fokus nicht, also übernimmt sie ihre Eingabe nicht. Sie ginge sonst ohne Rückfrage verloren. Dasselbe gilt für Text im grossen Feld ohne „OK“. Das wirkt auch beim Schliessen des Tabs mit Ctrl + F4.
+- **Rückfrage über einem offenen Dialog:** Sie kann jetzt über Einstellungen, Klonen, Verbindung oder dem grossen Feld erscheinen. Deren Tasten ruhen so lange (`isTopDialog`); sonst schlösse Escape den Dialog darunter mit.
+- **Im Fenster-Port** fragt jetzt jeder Versuch den Kern. Vorher hielt ein Fenster, das sich gerade vorbereitete, jedes weitere Schliessen auf, auch das durch das Beenden der App. Bei höchstens 3 s fiel das nicht auf; mit einer offenen Frage hätte es das Beenden abgebrochen.
+
+**Vorschlag:** ein dritter Knopf „Submit and Close“, der die Änderungen speichert und bei einem Fehler das Fenster offen lässt. Nicht gebaut, weil nicht verlangt.
+
+### Tests
+
+- **`test/main/windowClosing.test.ts`**, 16 Tests mit nachgemachten Fenstern:
+  - **Ein Fenster:** ohne Änderungen wie bisher, „Cancel“ und neuer Versuch, Speichern nach „Discard“, weiterer Versuch während der Frage, keine Antwort, Hängenbleiben während der Frage, fremde und verspätete Antworten.
+  - **„Exit“:** ohne Änderungen wie bisher, Abbrechen, mehrere Fenster nacheinander, Änderungen während der Frage, zweites „Exit“ und Kreuz, ein inzwischen geschlossenes Fenster, keine Antwort, Abmelden, zweiter Start.
+- **`test/ui/databaseClose.test.ts`**, 4 Tests gegen das Test-PostgreSQL:
+  - das Kreuz mit „Cancel“ und „Discard and Close“, mit 4 s Wartezeit über die Frist hinaus; ein Fenster ohne Änderungen schliesst in unter 2 s;
+  - „Exit“ aus dem anderen Fenster;
+  - begonnene Eingaben in der Zelle und im grossen Feld;
+  - eine Seite, die 20 s rechnet, und eine abgestürzte.
+- Die bestehenden Tests zum Schliessen, Beenden und Wiederöffnen sind unverändert.
+
 ## Hinweise
 
 - **Spielregeln:**

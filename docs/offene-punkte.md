@@ -11,8 +11,9 @@ erklären die Hintergründe.
    [Ticket 37](tickets/37-datenbank-lange-werte-gekuerzt.md) (2026-12-04): Die Tabelle lädt und zeigt höchstens 1'000
    Zeichen je Wert, Doppelklick oder Shift + Enter zeigen den vollständigen. Beim Tippen zeichnet nur noch die
    bearbeitete Zeile neu.
-2. **Schliessen mit offenen Tabellen-Änderungen** (Ticket 21): Entschieden am 2026-11-30: Es wird nachgefragt.
-   Umsetzung in [Ticket 38](tickets/38-datenbank-rueckfrage-beim-schliessen.md).
+2. **Schliessen mit offenen Tabellen-Änderungen** (Ticket 21): Erledigt. Entschieden am 2026-11-30, umgesetzt in
+   [Ticket 38](tickets/38-datenbank-rueckfrage-beim-schliessen.md) (2026-12-07): Das Schliessen des Fensters und „Exit“
+   fragen nach.
 3. **Symbol und Signatur des Installers** (Ticket 22): Erledigt. Das eigene Symbol tragen Installer und Deinstallierer
    seit Ticket 24; dass der Installer nicht signiert ist, steht unter „Bekannte Grenzen“.
 4. **TypeScript fremder Projekte** (Ticket 12): Entschieden am 2026-11-30: so lassen; steht unter „Bekannte Grenzen“.
@@ -93,6 +94,10 @@ erklären die Hintergründe.
   - **Grosse Tabellen ohne Primärschlüssel:** Dort durchsucht das Nachladen die ganze Tabelle bzw. wertet die View aus, ohne Index. „Cancel“ im Feld schliesst nur die Anzeige; die Abfrage läuft zu Ende und belegt so lange eine der drei Verbindungen des Pools. Andere Anfragen warten dann und scheitern nach 15 s.
   - **MD5:** Der Hash zum Vergleichen ist `md5()`. Auf einem Server im FIPS-Modus fehlt diese Funktion; dort lassen sich gekürzte Werte nicht nachladen.
   - **„Set NULL“** auf einer gekürzten Zelle lädt den vollständigen Wert, obwohl nur sein Hash gebraucht wird. Danach ist er für die Seite gemerkt.
+- Offene Tabellen-Änderungen (38) gehen ohne Rückfrage verloren:
+  - beim Abmelden oder Herunterfahren von Windows;
+  - wenn der Installer eine neue Version über ein laufendes Codium installiert (er fragt selbst, ob er Codium beenden darf, und beendet dann den Prozess);
+  - beim Neuladen der Seite über das Menü der Entwicklungsversion (die installierte App hat dieses Menü nicht).
 - Symbole weiterer Dateitypen (35): Sie folgen nur dem Namen. `pom.xml` trägt überall das „m“ von Maven; IntelliJ zeigt
   es nur für die Datei eines eingelesenen Maven-Projekts, etwa nicht für eine `pom.xml` unter `src/test/resources`.
   `package.json` trägt die Klammern von JSON; IntelliJ Ultimate und WebStorm zeigen dafür das Symbol von npm

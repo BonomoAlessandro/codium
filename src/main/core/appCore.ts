@@ -14,6 +14,7 @@ import {
   MIN_FONT_SIZE,
   type AppInfo,
   type AppSettings,
+  type CloseReason,
   type CommandName,
   type CommandParams,
   type CommandResult,
@@ -65,9 +66,13 @@ import {
   type ProjectState,
 } from './schema';
 import { StateFile } from './stateFile';
+import { WindowClosing } from './windowClosing';
 import { cascadeFrom, placeWindow } from './windowPlacement';
 
-/** So lange wartet der Kern höchstens, bis ein Fenster vor dem Schliessen oder Beenden seine Tabs gespeichert hat. */
+/**
+ * So lange wartet der Kern höchstens, bis ein Fenster vor dem Schliessen oder Beenden seine Tabs gespeichert hat, und
+ * ebenso lange darauf, dass es seine Rückfrage zeigt (Ticket 38). Auf die Wahl des Nutzers wartet er ohne Frist.
+ */
 export const DEFAULT_FLUSH_TIMEOUT_MS = 3000;
 
 /**
@@ -156,6 +161,14 @@ export class AppCore {
   private quitting = false;
   /** Während des Beendens kam ein zweiter Start: Codium startet nach dem Beenden neu. */
   private relaunchRequested = false;
+  /** Das Gespräch mit den Fenstern vor dem Schliessen und Beenden. */
+  private readonly closing: WindowClosing;
+  /** Projektfenster, die sich gerade auf das Schliessen vorbereiten (speichern, fragen). */
+  private readonly preparing = new Map<number, Promise<boolean>>();
+  /** Ein laufendes „Exit“: Es speichert und fragt noch; Codium endet erst, wenn alle Fenster zugestimmt haben. */
+  private exiting: Promise<void> | null = null;
+  /** Während „Exit“ speichert, kam ein zweiter Start; endet Codium gleich darauf, startet es neu. */
+  private startedDuringExit = false;
   private readonly log: (message: string) => void;
   private shuttingDown: Promise<void> | null = null;
   /** Laufende Klone je Fenster; beim Beenden werden sie abgebrochen (sonst liefe Git verwaist weiter). */
@@ -171,6 +184,11 @@ export class AppCore {
     this.serverLog = new LanguageServerLog(path.join(options.dataDir, SERVER_LOG_FILE), { log: this.log });
     this.folders = new FolderQueries({ timeoutMs: options.folderQueryTimeoutMs });
     this.events = new BufferedEventSink(options.events);
+    this.closing = new WindowClosing({
+      timeoutMs: this.flushTimeoutMs,
+      emit: (windowId, name, payload) => this.emitToWindow(windowId, name, payload),
+      show: (windowId) => this.focusWindow(windowId),
+    });
     this.appStateFile = new StateFile(path.join(options.dataDir, APP_STATE_FILE), SCHEMA_VERSION, emptyAppState, {
       debounceMs: options.saveDebounceMs,
       normalize: normalizeAppState,
@@ -371,12 +389,39 @@ export class AppCore {
       this.ports.windows.quit({ relaunch: true });
       return;
     }
+    // „Exit“ speichert noch und endet womöglich gleich; fragt es schon, will der Nutzer nur das Fenster sehen.
+    if (this.exiting && !this.closing.anyAsking) this.startedDuringExit = true;
     const windowId = this.lastUsedWindow();
     if (windowId !== undefined) this.focusWindow(windowId);
   }
 
   /**
-   * Beendet Codium mit allen offenen Projekten („Exit“, Abmelden von Windows, letztes Fenster geschlossen): Sie
+   * „Exit“ durch den Nutzer: Die Projektfenster speichern ihre Tabs, und jedes mit offenen Änderungen in einer Tabelle
+   * fragt, eines nach dem anderen, zuerst das Fenster, aus dem „Exit“ kam (Ticket 38). Erst wenn alle zugestimmt haben,
+   * endet Codium; bricht der Nutzer bei einem ab, bleibt alles offen, auch die Änderungen, die er schon verwerfen wollte.
+   * Ein weiteres „Exit“ währenddessen bringt die offene Frage wieder nach vorne.
+   */
+  exit(windowId?: number): Promise<void> {
+    if (this.quitting) return Promise.resolve();
+    if (this.flushTimeoutMs === 0 || this.projects.size === 0) return this.quit();
+    if (this.exiting) {
+      this.closing.remind();
+      return this.exiting;
+    }
+    const order = () => [...new Set([...(windowId === undefined ? [] : [windowId]), ...[...this.windowOrder].reverse()])];
+    this.exiting = this.prepareToClose(order, 'exit')
+      .then((allowed) => {
+        if (allowed && !this.quitting) this.finishQuit(this.startedDuringExit);
+      })
+      .finally(() => {
+        this.exiting = null;
+        this.startedDuringExit = false;
+      });
+    return this.exiting;
+  }
+
+  /**
+   * Beendet Codium ohne Rückfrage mit allen offenen Projekten (Abmelden von Windows, letztes Fenster geschlossen): Sie
    * gelten als „beim Beenden offen“. Der Abbau beginnt sofort und schreibt den Zustand noch im selben Aufruf, denn
    * beim Abmelden wartet Windows nicht lange. Danach wird die App beendet.
    */
@@ -384,17 +429,21 @@ export class AppCore {
     if (this.quitting) return Promise.resolve();
     // Ab hier öffnet sich nichts mehr, und was offen ist, gilt als „beim Beenden offen“.
     this.quitting = true;
-    const finish = () => {
-      this.shutdown().catch((err: unknown) => this.log(`Beenden des Kerns fehlgeschlagen: ${(err as Error).message}`));
-      this.ports.windows.quit();
-    };
     // Erst speichern die Projektfenster ihre Tabs (höchstens bis zum Zeitlimit), dann endet der Kern.
-    const windows = [...this.projects.keys()];
+    const windows = this.openProjectWindows([...this.projects.keys()]);
     if (windows.length === 0 || this.flushTimeoutMs === 0) {
-      finish();
+      this.finishQuit(false);
       return Promise.resolve();
     }
-    return this.flushWindows(windows).then(finish);
+    return this.closing.flush(windows, () => false).then(() => this.finishQuit(false));
+  }
+
+  /** Der letzte Schritt des Beendens: Der Kern baut ab, danach endet die App. */
+  private finishQuit(relaunch: boolean): void {
+    this.quitting = true;
+    if (relaunch) this.relaunchRequested = true;
+    this.shutdown().catch((err: unknown) => this.log(`Beenden des Kerns fehlgeschlagen: ${(err as Error).message}`));
+    this.ports.windows.quit(relaunch ? { relaunch: true } : undefined);
   }
 
   /** Zeitlimit für das Speichern der Tabs eines Fensters vor dem Schliessen oder Beenden; 0 heisst: nicht warten. */
@@ -402,38 +451,54 @@ export class AppCore {
     return this.options.flushTimeoutMs ?? DEFAULT_FLUSH_TIMEOUT_MS;
   }
 
-  private flushCounter = 0;
-  private readonly flushWaiters = new Map<number, () => void>();
-
-  /**
-   * Bittet Projektfenster, ihre Tabs zu speichern (`editor.flushRequest`), und wartet auf ihre Antworten, je höchstens
-   * bis zum Zeitlimit. Fenster ohne Projekt werden übergangen.
-   */
-  private flushWindows(windowIds: number[]): Promise<void> {
-    return Promise.all(
-      windowIds
-        .filter((id) => this.projects.has(id) && this.ports.windows.isOpen(id))
-        .map(
-          (windowId) =>
-            new Promise<void>((resolve) => {
-              const requestId = ++this.flushCounter;
-              const done = () => {
-                clearTimeout(timer);
-                this.flushWaiters.delete(requestId);
-                resolve();
-              };
-              const timer = setTimeout(done, this.flushTimeoutMs);
-              this.flushWaiters.set(requestId, done);
-              this.emitToWindow(windowId, 'editor.flushRequest', { requestId });
-            }),
-        ),
-    ).then(() => {});
+  /** Die offenen Projektfenster unter `windowIds`, in deren Reihenfolge. */
+  private openProjectWindows(windowIds: readonly number[]): number[] {
+    return windowIds.filter((id) => this.projects.has(id) && this.ports.windows.isOpen(id));
   }
 
-  /** Schliesst der Nutzer ein Projektfenster, speichert es vorher seine Tabs; sonst schliesst es sofort. */
-  private closeRequested(windowId: number): Promise<void> | null {
+  /**
+   * Bereitet Projektfenster auf das Schliessen vor: Tabs speichern und nach offenen Änderungen in Tabellen fragen
+   * (Ticket 38). Liefert `false`, sobald der Nutzer bei einem Fenster abbricht.
+   *
+   * Nach den Antworten geht es von vorne los, bis in keinem Fenster mehr etwas Unbestätigtes offen ist: Während ein
+   * Fenster fragt, kann der Nutzer in den anderen weiterarbeiten. Die letzte Runde speichert alles, was bis dahin
+   * getippt wurde. Ohne offene Änderungen bleibt es bei einer Runde.
+   */
+  private async prepareToClose(windows: () => number[], reason: CloseReason): Promise<boolean> {
+    const confirmed = new Set<number>();
+    const unresponsive = new Set<number>();
+    for (;;) {
+      const open = this.openProjectWindows(windows()).filter((id) => !unresponsive.has(id));
+      const changed = await this.closing.flush(open, (id) => !confirmed.has(id));
+      // Inzwischen endet Codium ohne Rückfrage (etwa beim Abmelden von Windows).
+      if (this.quitting || changed.length === 0) return true;
+      this.startedDuringExit = false;
+      for (const windowId of changed) {
+        if (!this.openProjectWindows([windowId]).length) continue;
+        const answer = await this.closing.ask(windowId, reason);
+        if (answer === 'cancel') return false;
+        if (answer === 'unresponsive') unresponsive.add(windowId);
+        confirmed.add(windowId);
+      }
+    }
+  }
+
+  /**
+   * Der Nutzer schliesst ein Fenster: Ein Projektfenster speichert vorher seine Tabs und fragt nach offenen Änderungen in
+   * Tabellen; andere schliessen sofort, ebenso alle, sobald Codium endet.
+   */
+  private closeRequested(windowId: number): Promise<boolean> | null {
     if (this.quitting || this.flushTimeoutMs === 0 || !this.projects.has(windowId)) return null;
-    return this.flushWindows([windowId]);
+    const asking = this.closing.isAsking(windowId);
+    // Ein weiterer Versuch: Das Fenster muss bestätigen, dass es noch fragt; sonst ginge es nie mehr zu.
+    if (asking) this.closing.remind(windowId);
+    const running = this.preparing.get(windowId);
+    if (running) return running;
+    // „Exit“ fragt gerade in diesem Fenster; schliessen wird es sich mit dem Beenden, nicht für sich allein.
+    if (asking) return Promise.resolve(false);
+    const work = this.prepareToClose(() => [windowId], 'close').finally(() => this.preparing.delete(windowId));
+    this.preparing.set(windowId, work);
+    return work;
   }
 
   /**
@@ -443,6 +508,7 @@ export class AppCore {
   shutdown(): Promise<void> {
     this.shuttingDown ??= (async () => {
       this.quitting = true;
+      this.closing.stopAsking();
       const cancelling = [...this.clones.keys()].map((job) => job.cancel());
       this.savePlacements();
       this.appStateFile.flush();
@@ -492,7 +558,7 @@ export class AppCore {
       });
       return this.recentProjects();
     });
-    this.router.register('app.exit', () => this.quit());
+    this.router.register('app.exit', (ctx) => this.exit(ctx.windowId));
     this.registerProjectCommand('project.layout', (project) => project.state.layout ?? defaultLayout());
     this.registerProjectCommand('project.setLayout', (project, params) => {
       const layout = parseLayout(params);
@@ -533,9 +599,13 @@ export class AppCore {
     });
     // Erst das ersetzte, dann das aktuelle Protokoll: Nach einem Ersetzen fehlen so die ersten Abstürze einer Reihe nicht.
     this.router.register('app.languageServerLog', async () => ({ text: await this.serverLog.readAll(), path: this.serverLog.file }));
-    this.router.register('editor.flushed', (_ctx, params) => {
-      const requestId = (params as { requestId?: unknown } | undefined)?.requestId;
-      if (typeof requestId === 'number') this.flushWaiters.get(requestId)?.();
+    this.router.register('editor.flushed', (ctx, params) => {
+      const p = params as { requestId?: unknown; unsubmittedTables?: unknown } | undefined;
+      this.closing.flushed(ctx.windowId, p?.requestId, p?.unsubmittedTables === true);
+    });
+    this.router.register('window.confirmCloseAnswer', (ctx, params) => {
+      const p = params as { requestId?: unknown; answer?: unknown } | undefined;
+      this.closing.answered(ctx.windowId, p?.requestId, p?.answer);
     });
     this.router.register('app.updateSettings', (_ctx, params) => this.updateSettings(params));
     this.router.register('app.shells', () => {
@@ -708,6 +778,7 @@ export class AppCore {
    */
   private windowClosed(windowId: number, lastPlacement: WindowPlacement | null): void {
     this.events.forget(windowId);
+    this.closing.windowClosed(windowId);
     this.windowOrder = this.windowOrder.filter((id) => id !== windowId);
     // Nur das Willkommensfenster und Projektfenster zählen fürs Beenden; ein Fenster, dessen Projekt-Kern noch
     // gar nicht steht, beendet nichts.

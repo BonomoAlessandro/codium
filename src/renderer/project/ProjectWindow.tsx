@@ -345,13 +345,58 @@ function ProjectWindowContent({ api, project, actions, work, notify }: ProjectWi
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [status, setStatus] = useState<EditorStatus | null>(null);
   // Schliesst sich das Fenster oder endet Codium, speichert der Code-Bereich zuerst alle Tabs; der Kern wartet darauf.
+  // Offene Änderungen in Tabellen meldet er sofort, damit ein langsames Speichern die Frist des Kerns nicht aufbraucht.
   useEffect(
     () =>
-      api.on('editor.flushRequest', ({ requestId }) => {
+      api.on('editor.flushRequest', ({ requestId, askAboutTables }) => {
+        const saving = editorRef.current?.saveAll() ?? Promise.resolve();
+        if (askAboutTables && editorRef.current?.unsubmittedTables().length) {
+          void api.request('editor.flushed', { requestId, unsubmittedTables: true }).catch(() => {});
+          saving.catch(() => {});
+          return;
+        }
         const done = () => void api.request('editor.flushed', { requestId }).catch(() => {});
-        (editorRef.current?.saveAll() ?? Promise.resolve()).then(done, done);
+        saving.then(done, done);
       }),
     [api],
+  );
+  // Dann fragt das Fenster, ob die Änderungen verworfen werden (Ticket 38). Der Kern wartet ohne Frist, sobald `asking`
+  // bei ihm ist; fragt er noch einmal nach, steht die Frage schon da.
+  const closeQuestion = useRef<{ requestId: number } | null>(null);
+  useEffect(
+    () =>
+      api.on('window.confirmClose', ({ requestId, reason }) => {
+        const answer = (id: number, value: 'asking' | 'close' | 'cancel') => void api.request('window.confirmCloseAnswer', { requestId: id, answer: value }).catch(() => {});
+        if (closeQuestion.current) {
+          closeQuestion.current.requestId = requestId;
+          answer(requestId, 'asking');
+          return;
+        }
+        const tables = editorRef.current?.unsubmittedTables() ?? [];
+        if (tables.length === 0) {
+          answer(requestId, 'close');
+          return;
+        }
+        const question = { requestId };
+        closeQuestion.current = question;
+        answer(requestId, 'asking');
+        // Ein offenes Menü nähme der Rückfrage die Tasten weg.
+        closeOpenMenus();
+        const exit = reason === 'exit';
+        void ask({
+          title: exit ? 'Exit' : 'Close Window',
+          message: `These tables have changes that are not submitted. ${exit ? 'Exit Codium' : 'Close the window'} anyway and discard the changes?`,
+          items: tables,
+          buttons: [
+            { id: 'discard', label: exit ? 'Discard and Exit' : 'Discard and Close' },
+            { id: 'cancel', label: 'Cancel', primary: true },
+          ],
+        }).then((choice) => {
+          closeQuestion.current = null;
+          answer(question.requestId, choice === 'discard' ? 'close' : 'cancel');
+        });
+      }),
+    [api, ask],
   );
 
   /** „Datei öffnen“ aus dem Dateibaum (Doppelklick, Enter, neue Datei): ein Tab mit dem Fokus im Editor. */

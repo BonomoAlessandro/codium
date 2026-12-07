@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import { folderNameFromUrl } from '../shared/cloneUrl';
 import type { CodiumApi } from '../shared/types';
 import { errorText } from './errors';
-import { keepFocusInside } from './popup/Dialogs';
+import { isTopDialog, keepFocusInside } from './popup/Dialogs';
 
 /** Erklärung am inaktiven „Clone Repository“ ohne Git. */
 export const CLONE_WITHOUT_GIT = 'Git not found. Install Git to clone repositories.';
@@ -67,6 +67,7 @@ function CloneDialog({ api, onClose }: { api: CodiumApi; onClose: () => void }) 
     );
     // Wie die Rückfragen: Tab bleibt im Dialog, Escape schliesst (nicht während des Klonens).
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!isTopDialog(dialogRef.current)) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();

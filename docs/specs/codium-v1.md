@@ -340,6 +340,13 @@ Die Beschriftungen der Oberfläche sind englisch. Wo diese Spezifikation Menüs 
   - Schliesst der Nutzer das letzte Projektfenster, beendet sich Codium; dieses letzte Projekt gilt als „beim Beenden offen“.
   - Ein Projektfenster, das geschlossen wurde, während noch andere offen waren, gehört nicht dazu.
   - Schliesst der Nutzer das Willkommensfenster als einziges Fenster, beendet sich Codium.
+- **Vor dem Schliessen und Beenden:**
+  - **Speichern:** Jedes betroffene Projektfenster speichert zuerst seine Tabs. Der Kern wartet darauf höchstens 3 s; antwortet die Oberfläche nicht, etwa weil sie hängt oder abgestürzt ist, schliesst das Fenster trotzdem.
+  - **Rückfrage** (Ticket 38): Hat eine Tabelle offene Änderungen, fragt das Fenster und nennt die Tabellen (`schema.tabelle`), mit „Discard and Close“ bzw. „Discard and Exit“ und dem vorgewählten „Cancel“. Es kommt dazu nach vorne, auch wenn es minimiert war.
+    - Das gilt für das Kreuz, Alt + F4, die Taskleiste und „Exit“. Als offen zählt auch eine begonnene Eingabe in einer Zelle oder im grossen Feld.
+    - Auf die Antwort wartet Codium ohne Frist. Ein weiterer Versuch währenddessen stellt keine zweite Frage; bestätigt das Fenster dann nicht innerhalb von 3 s, dass es noch fragt, schliesst es.
+  - **„Exit“ mit mehreren Fenstern:** Die Fenster mit offenen Änderungen fragen nacheinander, zuerst das, aus dem „Exit“ kam, dann das zuletzt benutzte. Codium endet erst, wenn alle zugestimmt haben. Bei einem „Cancel“ bleibt alles offen, auch die Änderungen, die der Nutzer schon verwerfen wollte. Entstehen während der Fragen in einem anderen Fenster Änderungen, fragt auch dieses.
+  - **Ohne Rückfrage** endet Codium beim Abmelden oder Herunterfahren von Windows; offene Tabellen-Änderungen gehen dann verloren.
 - **Klonen:** „Clone Repository“ fragt nach URL und Zielordner (Vorschlag: Ordnername aus der URL unter dem zuletzt gewählten Elternordner), führt das Klonen über das installierte Git mit Fortschritt aus und öffnet danach das Projekt in einem neuen Fenster.
 - Die bestehende Trennung bleibt: Unpaketiert verwendet Codium den Datenordner „Codium-dev“ und damit eigenen Zustand und eine eigene Einzelinstanz-Sperre.
 
@@ -641,7 +648,7 @@ Die Beschriftungen der Oberfläche sind englisch. Wo diese Spezifikation Menüs 
   - **Fehler:** Bei jedem Fehler wird zurückgerollt, die Meldung der Datenbank erscheint, und der Änderungssatz bleibt offen.
   - **Nach Erfolg** lädt die Seite neu.
   - **„Revert“** verwirft den Änderungssatz.
-  - Wechsel der Seite, Sortierung oder Filter und Schliessen des Tabs mit offenen Änderungen fragt nach.
+  - Wechsel der Seite, Sortierung oder Filter und Schliessen des Tabs mit offenen Änderungen fragt nach, ebenso das Schliessen des Fensters und „Exit“ (siehe „Vor dem Schliessen und Beenden“, Ticket 38).
   - Das Speichern eines Änderungssatzes erscheint als Fortschritt in der Statusleiste.
 - **NULL** wird grau als „null“ angezeigt und lässt sich per Rechtsklick setzen.
 - **Lange Werte** (Text über einer Zeile, json, jsonb) öffnen per Rechtsklick „Open Editor“ in einem grösseren Feld, bei JSON mit Farben. Ein mehrzeiliger Wert öffnet beim Doppelklick gleich dieses Feld.
@@ -738,6 +745,7 @@ Für Teststelle 2 und jede automatische Prüfung der echten App gibt es einen Te
   - **Fenster und Projekte:**
     - Öffnen, ein Projekt nicht doppelt öffnen, zweiter Start, Wiederöffnen beim Start
     - Beenden über „Exit“, über das letzte Fenster und über das Abmelden von Windows
+    - Rückfrage vor dem Schliessen und vor „Exit“ mit offenen Tabellen-Änderungen: Abbrechen, mehrere Fenster, Frist (Ticket 38)
     - Willkommensfenster ohne Projekte und sein Schliessen beim Öffnen eines Projekts, fehlender Projektordner
     - zuletzt geöffnete Projekte, Projekt-Zustand über einen Neustart, kaputte Zustandsdatei, Fensterlage auf fehlendem Bildschirm
   - **Dateien:**
@@ -819,7 +827,7 @@ Für Teststelle 2 und jede automatische Prüfung der echten App gibt es einen Te
   - Kopfzeile bei offenem Popup (Branch-Menü, Projektmenü, Rechtsklick-Menü, Suchfenster, Popup eines Änderungsblocks) keine Zieh-Fläche; ob ein echter Klick die Oberfläche erreicht, fragt der Test beim Fenster selbst nach (WM_NCHITTEST, nur lesend), weil Klicks über die Entwicklerwerkzeuge die Zieh-Fläche umgehen (Ticket 33)
   - Git-Log zeigt Commits mit Graph, Details eines Commits
   - Terminal öffnet im Projektordner mit cmd und führt einen Befehl aus
-  - Datenbank (embedded-postgres): Verbindung anlegen, Tabelle öffnen, Zellen ändern, Submit
+  - Datenbank (embedded-postgres): Verbindung anlegen, Tabelle öffnen, Zellen ändern, Submit; Schliessen des Fensters und „Exit“ mit offenen Änderungen, hängende und abgestürzte Oberfläche (Ticket 38)
   - Hinweis bei fehlendem Git (über die Testmodus-Variable)
   - Markdown: `.md` öffnet geteilt, die Vorschau zeigt Überschrift, Tabelle, ein Mermaid-Diagramm als SVG und ein Bild aus dem Projekt; Tippen aktualisiert die Vorschau; die Ansicht „Preview“ übersteht einen Neustart; ein Web-Link landet in der Aufzeichnung des Testmodus; ein Skript im Markdown läuft nicht
 - Diese Tests bilden einen dritten Testlauf mit eigener Konfiguration, getrennt vom schnellen und vom langsamen; die Electron-Sperre der Kern-Tests gilt dort nicht.
@@ -941,7 +949,7 @@ Diese Punkte wurden beim Schreiben der Spezifikation oder nach dem Review ergän
     - leere Zellen neuer Zeilen fallen weg, damit Standardwerte greifen
     - ein Update prüft die ursprünglichen Werte der geänderten Spalten; eine fremd geänderte oder verschwundene Zeile bricht das Speichern ab
     - ohne gewählte Sortierung wird nach dem Primärschlüssel sortiert
-    - Rückfrage auch beim Schliessen eines Tabs mit offenen Änderungen
+    - Rückfrage auch beim Schliessen eines Tabs mit offenen Änderungen, seit Ticket 38 auch beim Schliessen des Fensters und bei „Exit“
     - der Baum zeigt nur die konfigurierte Datenbank der Verbindung, nicht alle Datenbanken des Servers
 13. **Wiederherstellen nach Neustart** betrifft nur Datei-Tabs, nicht Vergleiche, Bibliotheksklassen oder Tabelleninhalte.
 14. **JDK-Hinweis erst bei einem Java-Projekt**, damit Nutzer ohne Java nicht gestört werden.

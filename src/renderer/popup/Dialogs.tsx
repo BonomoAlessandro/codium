@@ -121,6 +121,14 @@ export function isDialogOpen(): boolean {
   return document.querySelector('[role="dialog"][aria-modal="true"]') !== null;
 }
 
+/**
+ * Ob über diesem Dialog kein anderer liegt. Die Rückfrage beim Schliessen des Fensters (Ticket 38) kann über jedem Dialog
+ * erscheinen; dessen Tasten (Escape, Tab) ruhen dann. Später geöffnete Dialoge stehen weiter hinten im Dokument.
+ */
+export function isTopDialog(dialog: Element | null): boolean {
+  return dialog !== null && [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].at(-1) === dialog;
+}
+
 /** Was sich in einem Dialog mit Tab erreichen lässt. */
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
 

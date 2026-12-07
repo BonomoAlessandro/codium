@@ -5,6 +5,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { isDialogOpen } from '../popup/Dialogs';
 import { useHeaderNoDrag } from '../popup/dismiss';
 
 /** Wohin der Fokus nach einem offenen Suchfenster zurückgeht, für den Wechsel von einem Suchfenster ins andere. */
@@ -38,7 +39,8 @@ export function QuickPopup({ label, className, onClose, children }: QuickPopupPr
   // Escape schliesst auch, wenn der Fokus nicht mehr im Fenster liegt (etwa nach einem Klick in den Editor darunter).
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      // Eine Rückfrage liegt darüber (etwa beim Schliessen des Fensters): Escape gilt ihr.
+      if (e.key !== 'Escape' || isDialogOpen()) return;
       e.preventDefault();
       e.stopPropagation();
       onCloseRef.current();
