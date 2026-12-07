@@ -261,6 +261,11 @@ export function prepareAppState(dataRoot: string, state: Partial<Omit<AppState, 
   fs.writeFileSync(file, `${JSON.stringify({ ...emptyAppState(), ...state }, null, 2)}\n`, 'utf8');
 }
 
+/** Liest den App-Zustand, so wie der Kern ihn geschrieben hat (er speichert kurz verzögert, beim Beenden sofort). */
+export function readAppState(dataRoot: string): AppState {
+  return JSON.parse(fs.readFileSync(path.join(dataFolder(dataRoot, false), APP_STATE_FILE), 'utf8')) as AppState;
+}
+
 /** Die Datei mit dem Projekt-Zustand eines Projekts im Test-Datenordner. */
 function projectStateFile(dataRoot: string, projectPath: string): string {
   return path.join(dataFolder(dataRoot, false), PROJECT_STATE_DIR, projectStateFileName(lexicalProjectKey(projectPath)));

@@ -131,6 +131,8 @@ Stand 2026-11-25, nach Ticket 28. Gelegentlich rot, einzeln jeweils grün:
   (`remote.test.ts`, Doppelklick auf `a.txt` hing 30 s); kein Standby. Einzeln danach einmal ein anderer Test
   derselben Datei („abgelehnter Push“, Zeitüberschreitung nach 90 s), zweimal 3 von 3 grün; der nächste volle Lauf war
   grün.
+  Am 2026-12-07 (Ticket 38, vor dem Review) wieder in einem vollen Lauf, in „aufgeklappte Ordner überstehen einen
+  Neustart“ (`fileTree.test.ts`): Der erste Doppelklick im Dateibaum hing 30 s, vor jedem Schliessen.
 - UI: „setzt mit „Rollback…“ nach Rückfrage den alten Inhalt zurück …“ (`commit.test.ts`) und „findet mit Ctrl + Shift +
   F Text im Projekt …“ (`search.test.ts`): Die Datei war nach 1 s noch nicht zurückgesetzt bzw. die Trefferliste nach
   1 s noch leer. Am 2026-11-25 (Ticket 28) „Rollback“ in zwei vollen Läufen (einer mit Standby am Ende, einer ohne),

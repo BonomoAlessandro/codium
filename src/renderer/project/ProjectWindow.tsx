@@ -50,7 +50,7 @@ import {
   type ToolWindowCommand,
 } from '../keymap';
 import type { Notify } from '../Notices';
-import { isDialogOpen, useAsk, useAskText } from '../popup/Dialogs';
+import { isDialogOpen, useAsk, useAskNow, useAskText } from '../popup/Dialogs';
 import { closeOpenMenus } from '../popup/Menu';
 import type { RunningWork } from '../progress';
 import type { ProjectActions } from '../RecentProjects';
@@ -179,6 +179,7 @@ function ProjectWindowContent({ api, project, actions, work, notify }: ProjectWi
   const branchFolders = useRef<ReadonlySet<string>>(new Set());
   const ask = useAsk();
   const askText = useAskText();
+  const askNow = useAskNow();
   /** Zeigt das Werkzeugfenster „Commit“ mit dem Fokus in der Nachricht. */
   const openCommitRef = useRef(() => {});
   const branchActions = useMemo((): BranchActions => {
@@ -346,11 +347,14 @@ function ProjectWindowContent({ api, project, actions, work, notify }: ProjectWi
   const [status, setStatus] = useState<EditorStatus | null>(null);
   // Schliesst sich das Fenster oder endet Codium, speichert der Code-Bereich zuerst alle Tabs; der Kern wartet darauf.
   // Offene Änderungen in Tabellen meldet er sofort, damit ein langsames Speichern die Frist des Kerns nicht aufbraucht.
+  /** Stand der Eingaben in Tabellen, als der Nutzer zuletzt dem Verwerfen zustimmte (Ticket 38). */
+  const consentedInputs = useRef<number | null>(null);
   useEffect(
     () =>
-      api.on('editor.flushRequest', ({ requestId, askAboutTables }) => {
-        const saving = editorRef.current?.saveAll() ?? Promise.resolve();
-        if (askAboutTables && editorRef.current?.unsubmittedTables().length) {
+      api.on('editor.flushRequest', ({ requestId, tables }) => {
+        const editor = editorRef.current;
+        const saving = editor?.saveAll() ?? Promise.resolve();
+        if (tables && editor?.unsubmittedTables().length && (tables === 'any' || editor.tableInputs() !== consentedInputs.current)) {
           void api.request('editor.flushed', { requestId, unsubmittedTables: true }).catch(() => {});
           saving.catch(() => {});
           return;
@@ -360,30 +364,28 @@ function ProjectWindowContent({ api, project, actions, work, notify }: ProjectWi
       }),
     [api],
   );
-  // Dann fragt das Fenster, ob die Änderungen verworfen werden (Ticket 38). Der Kern wartet ohne Frist, sobald `asking`
-  // bei ihm ist; fragt er noch einmal nach, steht die Frage schon da.
-  const closeQuestion = useRef<{ requestId: number } | null>(null);
+  // Dann fragt das Fenster, ob die Änderungen verworfen werden, sofort und über allem anderen. Der Kern wartet ohne Frist,
+  // sobald `asking` bei ihm ist. Fragt er noch einmal nach, steht die Frage schon da; kommt „Exit“ zum Schliessen dazu,
+  // sagt sie danach das.
+  const closeQuestion = useRef<{ requestId: number; tables: string[] } | null>(null);
   useEffect(
     () =>
       api.on('window.confirmClose', ({ requestId, reason }) => {
-        const answer = (id: number, value: 'asking' | 'close' | 'cancel') => void api.request('window.confirmCloseAnswer', { requestId: id, answer: value }).catch(() => {});
-        if (closeQuestion.current) {
-          closeQuestion.current.requestId = requestId;
-          answer(requestId, 'asking');
-          return;
-        }
-        const tables = editorRef.current?.unsubmittedTables() ?? [];
+        const answer = (value: 'asking' | 'close' | 'cancel', id = requestId) => {
+          if (value === 'close') consentedInputs.current = editorRef.current?.tableInputs() ?? null;
+          void api.request('window.confirmCloseAnswer', { requestId: id, answer: value }).catch(() => {});
+        };
+        const again = closeQuestion.current;
+        const tables = again?.tables ?? editorRef.current?.unsubmittedTables() ?? [];
         if (tables.length === 0) {
-          answer(requestId, 'close');
+          answer('close');
           return;
         }
-        const question = { requestId };
+        const question = again ?? { requestId, tables };
+        question.requestId = requestId;
         closeQuestion.current = question;
-        answer(requestId, 'asking');
-        // Ein offenes Menü nähme der Rückfrage die Tasten weg.
-        closeOpenMenus();
         const exit = reason === 'exit';
-        void ask({
+        const asked = askNow({
           title: exit ? 'Exit' : 'Close Window',
           message: `These tables have changes that are not submitted. ${exit ? 'Exit Codium' : 'Close the window'} anyway and discard the changes?`,
           items: tables,
@@ -391,12 +393,17 @@ function ProjectWindowContent({ api, project, actions, work, notify }: ProjectWi
             { id: 'discard', label: exit ? 'Discard and Exit' : 'Discard and Close' },
             { id: 'cancel', label: 'Cancel', primary: true },
           ],
-        }).then((choice) => {
+        });
+        answer('asking');
+        if (again) return;
+        // Ein offenes Menü nähme der Rückfrage die Tasten weg.
+        closeOpenMenus();
+        void asked.then((choice) => {
           closeQuestion.current = null;
-          answer(question.requestId, choice === 'discard' ? 'close' : 'cancel');
+          answer(choice === 'discard' ? 'close' : 'cancel', question.requestId);
         });
       }),
-    [api, ask],
+    [api, askNow],
   );
 
   /** „Datei öffnen“ aus dem Dateibaum (Doppelklick, Enter, neue Datei): ein Tab mit dem Fokus im Editor. */

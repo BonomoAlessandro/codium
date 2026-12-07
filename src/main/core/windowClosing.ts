@@ -11,6 +11,18 @@
 
 import type { CloseReason, EventName, Events } from '../../shared/types';
 
+/**
+ * So lange wartet eine Runde noch auf die anderen Fenster, wenn eines offene Änderungen gemeldet hat: Die übrigen melden
+ * ihre gleich mit, ein hängendes hält die Frage aber nicht auf (Review).
+ */
+const CHANGES_GRACE_MS = 200;
+
+/** Ergebnis einer Runde: Fenster mit offenen Änderungen und solche, die bis zur Frist nicht geantwortet haben. */
+export interface FlushResult {
+  changed: number[];
+  silent: number[];
+}
+
 /** `unresponsive`: Das Fenster hat innerhalb der Frist nicht bestätigt, dass es fragt. */
 export type CloseAnswer = 'close' | 'cancel' | 'unresponsive';
 
@@ -24,6 +36,7 @@ export interface WindowClosingOptions {
 
 interface Question {
   requestId: number;
+  reason: CloseReason;
   answer: Promise<CloseAnswer>;
   settle(answer: CloseAnswer): void;
   /** Schickt die Anfrage (noch einmal) und startet die Frist. */
@@ -41,33 +54,48 @@ export class WindowClosing {
   constructor(private readonly options: WindowClosingOptions) {}
 
   /**
-   * Lässt Fenster gleichzeitig ihre Tabs speichern, jedes höchstens bis zur Frist. Liefert die Fenster mit offenen
-   * Änderungen in Tabellen, in der Reihenfolge von `windowIds`; geachtet wird darauf nur, wo `askAboutTables` es sagt.
+   * Lässt Fenster gleichzeitig ihre Tabs speichern, höchstens bis zur Frist. `tables` sagt je Fenster, ob es dabei auf
+   * offene Änderungen in Tabellen achtet (`new`: nur auf solche seit der letzten Zustimmung). Meldet eines welche, endet
+   * die Runde kurz darauf, ohne auf die langsamsten zu warten; gespeichert wird in der nächsten noch einmal. Die Ergebnisse
+   * stehen in der Reihenfolge von `windowIds`.
    */
-  async flush(windowIds: readonly number[], askAboutTables: (windowId: number) => boolean): Promise<number[]> {
-    const unsubmitted = await Promise.all(
-      windowIds.map(
-        (windowId) =>
-          new Promise<boolean>((resolve) => {
-            const requestId = ++this.counter;
-            const done = (result: boolean) => {
-              clearTimeout(timer);
-              this.flushes.delete(requestId);
-              resolve(result);
-            };
-            const timer = setTimeout(() => done(false), this.options.timeoutMs);
-            this.flushes.set(requestId, { windowId, done });
-            this.options.emit(windowId, 'editor.flushRequest', { requestId, ...(askAboutTables(windowId) ? { askAboutTables: true } : {}) });
-          }),
-      ),
-    );
-    return windowIds.filter((_, i) => unsubmitted[i]);
+  flush(windowIds: readonly number[], tables: (windowId: number) => 'any' | 'new' | undefined): Promise<FlushResult> {
+    if (windowIds.length === 0) return Promise.resolve({ changed: [], silent: [] });
+    return new Promise((resolve) => {
+      const answers = new Map<number, boolean>();
+      const requests: number[] = [];
+      let grace: NodeJS.Timeout | undefined;
+      const finish = (silent: number[]) => {
+        clearTimeout(deadline);
+        clearTimeout(grace);
+        for (const requestId of requests) this.flushes.delete(requestId);
+        resolve({ changed: windowIds.filter((id) => answers.get(id)), silent });
+      };
+      const deadline = setTimeout(() => finish(windowIds.filter((id) => !answers.has(id))), this.options.timeoutMs);
+      for (const windowId of windowIds) {
+        const requestId = ++this.counter;
+        requests.push(requestId);
+        const done = (unsubmitted: boolean) => {
+          answers.set(windowId, unsubmitted);
+          if (answers.size === windowIds.length) finish([]);
+          else if (unsubmitted) grace ??= setTimeout(() => finish([]), CHANGES_GRACE_MS);
+        };
+        this.flushes.set(requestId, { windowId, done });
+      }
+      const modes = windowIds.map(tables);
+      windowIds.forEach((windowId, i) => {
+        const mode = modes[i];
+        this.options.emit(windowId, 'editor.flushRequest', { requestId: requests[i], ...(mode ? { tables: mode } : {}) });
+      });
+    });
   }
 
   /** Lässt ein Fenster nach seinen offenen Änderungen fragen; eine schon offene Frage gilt für alle, die auf sie warten. */
   ask(windowId: number, reason: CloseReason): Promise<CloseAnswer> {
     const open = this.questions.get(windowId);
     if (open) {
+      // Zum Schliessen kommt „Exit“ dazu: Die Antwort beendet jetzt ganz Codium, und das soll die Frage auch sagen.
+      if (reason === 'exit') open.reason = 'exit';
       open.send();
       return open.answer;
     }
@@ -77,6 +105,7 @@ export class WindowClosing {
     const answer = new Promise<CloseAnswer>((r) => (resolve = r));
     const question: Question = {
       requestId,
+      reason,
       answer,
       settle: (value) => {
         clearTimeout(timer);
@@ -86,7 +115,7 @@ export class WindowClosing {
       send: () => {
         clearTimeout(timer);
         timer = setTimeout(() => question.settle('unresponsive'), this.options.timeoutMs);
-        this.options.emit(windowId, 'window.confirmClose', { requestId, reason });
+        this.options.emit(windowId, 'window.confirmClose', { requestId, reason: question.reason });
       },
       confirmed: () => {
         clearTimeout(timer);
@@ -102,8 +131,9 @@ export class WindowClosing {
     return this.questions.has(windowId);
   }
 
-  get anyAsking(): boolean {
-    return this.questions.size > 0;
+  /** Ein Fenster, das gerade fragt. */
+  get askingWindow(): number | undefined {
+    return this.questions.keys().next().value;
   }
 
   /** Der Nutzer versucht es noch einmal: Fenster mit offener Frage müssen bestätigen, dass sie noch fragen. */

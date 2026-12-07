@@ -16,8 +16,15 @@ const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 /** Eine nachgemachte Oberfläche: Sie speichert sofort und fragt, wenn sie offene Änderungen hat. */
 interface FakePage {
   windowId: number;
-  /** Offene Änderungen in einer Tabelle. */
+  /** Offene Änderungen in einer Tabelle; mit `change` entstehen neue. */
   unsubmitted: boolean;
+  /** Der Nutzer ändert etwas in einer Tabelle. */
+  change(): void;
+  inputs: number;
+  /** Stand der Eingaben bei der letzten Zustimmung. */
+  consented: number | null;
+  /** Alles, was der Kern beim Schliessen und Beenden geschickt hat, auch an eine hängende Oberfläche. */
+  requests: string[];
   /** Antwortet nicht mehr (hängt oder ist abgestürzt). */
   hung: boolean;
   /** Wie oft sie ihre Tabs gespeichert hat. */
@@ -51,13 +58,20 @@ describe('Schliessen und Beenden mit offenen Änderungen in Tabellen', () => {
     test.events.send = (windowId, name, payload) => {
       send(windowId, name, payload);
       const page = pages.get(windowId);
-      if (!page || page.hung) return;
+      if (!page) return;
+      if (name === 'editor.flushRequest' || name === 'window.confirmClose') page.requests.push(name);
+      if (page.hung) return;
       if (name === 'editor.flushRequest') {
-        const { requestId, askAboutTables } = payload as Events['editor.flushRequest'];
+        const { requestId, tables } = payload as Events['editor.flushRequest'];
         page.saved++;
-        const changes = askAboutTables && page.unsubmitted;
+        const changes = page.unsubmitted && (tables === 'any' || (tables === 'new' && page.inputs !== page.consented));
         void call(test, windowId, 'editor.flushed', { requestId, ...(changes ? { unsubmittedTables: true as const } : {}) });
       } else if (name === 'window.confirmClose') {
+        if (!page.unsubmitted) {
+          page.consented = page.inputs;
+          void call(test, windowId, 'window.confirmCloseAnswer', { requestId: (payload as Events['window.confirmClose']).requestId, answer: 'close' });
+          return;
+        }
         page.asked++;
         page.question = payload as Events['window.confirmClose'];
         void call(test, windowId, 'window.confirmCloseAnswer', { requestId: page.question.requestId, answer: 'asking' });
@@ -71,6 +85,13 @@ describe('Schliessen und Beenden mit offenen Änderungen in Tabellen', () => {
       const page: FakePage = {
         windowId: from,
         unsubmitted: false,
+        change() {
+          page.unsubmitted = true;
+          page.inputs++;
+        },
+        inputs: 0,
+        consented: null,
+        requests: [],
         hung: false,
         saved: 0,
         question: null,
@@ -78,6 +99,7 @@ describe('Schliessen und Beenden mit offenen Änderungen in Tabellen', () => {
         async choose(answer) {
           const { requestId } = page.question!;
           page.question = null;
+          if (answer === 'close') page.consented = page.inputs;
           await call(test, page.windowId, 'window.confirmCloseAnswer', { requestId, answer });
         },
       };
@@ -157,9 +179,9 @@ describe('Schliessen und Beenden mit offenen Änderungen in Tabellen', () => {
       const started = Date.now();
       await test.ports.windows.requestClose(alpha.windowId);
       expect(isOpen(test, alpha)).toBe(false);
-      // Eine Frist, nicht eine fürs Speichern und eine für die Frage.
       expect(Date.now() - started).toBeGreaterThanOrEqual(250);
-      expect(Date.now() - started).toBeLessThan(590);
+      // Eine Frist, nicht eine fürs Speichern und eine für die Frage.
+      expect(alpha.requests).toEqual(['editor.flushRequest']);
     });
 
     it('bleibt die Oberfläche während der Frage hängen, schliesst ein weiterer Versuch das Fenster nach der Frist', async () => {
@@ -313,13 +335,100 @@ describe('Schliessen und Beenden mit offenen Änderungen in Tabellen', () => {
       expect(beta.asked).toBe(1);
     });
 
-    it('ein Fenster, das nicht antwortet, hält das Beenden nur bis zur Frist auf', async () => {
+    it('ein Fenster, das nicht antwortet, hält das Beenden nur eine Frist lang auf; die anderen speichern danach noch einmal', async () => {
       const { test, pages } = await open(['Alpha', 'Beta'], 300);
       pages[0].hung = true;
-      const started = Date.now();
       await call(test, pages[1].windowId, 'app.exit');
       expect(test.ports.windows.quitRequests).toBe(1);
-      expect(Date.now() - started).toBeLessThan(590);
+      expect(pages[0].requests).toEqual(['editor.flushRequest']);
+      // Während der Frist war das andere Fenster bedienbar.
+      expect(pages[1].saved).toBe(2);
+    });
+
+    it('ein hängendes Fenster hält die Frage in einem anderen nicht auf; was während der Frist entsteht, wird auch gefragt', async () => {
+      const { test, pages } = await open(['Alpha', 'Beta', 'Gamma'], 2000);
+      const [alpha, beta, gamma] = pages;
+      alpha.hung = true;
+      beta.change();
+      const started = Date.now();
+      const exiting = call(test, gamma.windowId, 'app.exit');
+      await expect.poll(() => beta.question).not.toBeNull();
+      expect(Date.now() - started).toBeLessThan(1500);
+      await beta.choose('close');
+      // Die nächste Runde wartet auf das hängende Fenster; so lange arbeitet der Nutzer in Gamma weiter.
+      await expect.poll(() => gamma.saved).toBe(2);
+      gamma.change();
+      await expect.poll(() => gamma.question, { timeout: 6000 }).not.toBeNull();
+      expect(test.ports.windows.quitRequests).toBe(0);
+      await gamma.choose('cancel');
+      await exiting;
+      expect(test.ports.windows.quitRequests).toBe(0);
+    });
+
+    it('eine Zustimmung gilt nur für das, was bis dahin offen war: Neues im selben Fenster wird noch einmal gefragt', async () => {
+      const { test, pages } = await open(['Alpha', 'Beta']);
+      const [alpha, beta] = pages;
+      alpha.change();
+      beta.change();
+      const exiting = call(test, alpha.windowId, 'app.exit');
+      await expect.poll(() => alpha.question).not.toBeNull();
+      await alpha.choose('close');
+      await expect.poll(() => beta.question).not.toBeNull();
+      alpha.change();
+      await beta.choose('close');
+      await expect.poll(() => alpha.asked).toBe(2);
+      expect(test.ports.windows.quitRequests).toBe(0);
+      await alpha.choose('close');
+      await exiting;
+      expect(test.ports.windows.quitRequests).toBe(1);
+      expect(beta.asked).toBe(1);
+    });
+
+    it('ein Fenster, das inzwischen gespeichert hat, gilt nicht als gefragt: Spätere Änderungen fragt es nach', async () => {
+      const { test, pages } = await open(['Alpha', 'Beta', 'Gamma']);
+      const [alpha, beta, gamma] = pages;
+      for (const page of pages) page.change();
+      test.ports.windows.simulateFocus(beta.windowId);
+      const exiting = call(test, alpha.windowId, 'app.exit');
+      await expect.poll(() => alpha.question).not.toBeNull();
+      // „Submit“ in Beta, bevor es an der Reihe ist: Es antwortet ohne Dialog.
+      beta.unsubmitted = false;
+      await alpha.choose('close');
+      await expect.poll(() => gamma.question).not.toBeNull();
+      expect(beta.asked).toBe(0);
+      beta.change();
+      await gamma.choose('close');
+      await expect.poll(() => beta.question).not.toBeNull();
+      await beta.choose('cancel');
+      await exiting;
+      expect(test.ports.windows.quitRequests).toBe(0);
+    });
+
+    it('das Kreuz, während „Exit“ noch speichert, schliesst das Fenster nicht für sich allein: Beide Projekte bleiben offen', async () => {
+      const { test, pages } = await open(['Alpha', 'Beta'], 400);
+      const [alpha, beta] = pages;
+      beta.hung = true;
+      const exiting = call(test, alpha.windowId, 'app.exit');
+      const closing = test.ports.windows.requestClose(alpha.windowId);
+      await Promise.all([exiting, closing]);
+      expect(test.ports.windows.quitRequests).toBe(1);
+      const after = await restart(test);
+      await after.core.start();
+      expect(after.ports.windows.openTitles).toEqual([title('Alpha'), title('Beta')]);
+    });
+
+    it('kommt „Exit“ zum Schliessen eines Fensters dazu, gilt die offene Frage dem Beenden', async () => {
+      const { test, pages } = await open(['Alpha', 'Beta']);
+      const [alpha, beta] = pages;
+      alpha.change();
+      const closing = test.ports.windows.requestClose(alpha.windowId);
+      await expect.poll(() => alpha.question).toMatchObject({ reason: 'close' });
+      const { requestId } = alpha.question!;
+      const exiting = call(test, beta.windowId, 'app.exit');
+      await expect.poll(() => alpha.question).toEqual({ requestId, reason: 'exit' });
+      await alpha.choose('cancel');
+      await Promise.all([closing, exiting]);
+      expect(pages.every((p) => isOpen(test, p))).toBe(true);
     });
 
     it('das Abmelden von Windows wartet auf keine Frage', async () => {
@@ -328,8 +437,9 @@ describe('Schliessen und Beenden mit offenen Änderungen in Tabellen', () => {
       alpha.unsubmitted = true;
       beta.unsubmitted = true;
       const exiting = call(test, alpha.windowId, 'app.exit');
+      await expect.poll(() => alpha.question).not.toBeNull();
       const closing = test.ports.windows.requestClose(beta.windowId);
-      await expect.poll(() => alpha.question !== null && beta.question !== null).toBe(true);
+      await expect.poll(() => beta.question).not.toBeNull();
       test.ports.windows.simulateSessionEnd();
       await Promise.all([exiting, closing]);
       await expect.poll(() => test.ports.windows.quitRequests).toBe(1);
@@ -347,6 +457,8 @@ describe('Schliessen und Beenden mit offenen Änderungen in Tabellen', () => {
       pages[0].unsubmitted = true;
       const asking = call(test, pages[1].windowId, 'app.exit');
       await expect.poll(() => pages[0].question).not.toBeNull();
+      // Auch wenn der Nutzer inzwischen in ein anderes Fenster geklickt hat.
+      test.ports.windows.simulateFocus(pages[1].windowId);
       test.core.secondInstanceStarted();
       expect(test.ports.windows.focused).toEqual([pages[0].windowId, pages[0].windowId]);
       await pages[0].choose('close');

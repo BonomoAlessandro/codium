@@ -36,6 +36,8 @@ interface TableViewProps {
    * Schliessen des Tabs, des Fensters und beim Beenden).
    */
   onDirtyChange: (dirty: boolean) => void;
+  /** Der Nutzer hat etwas geändert (getippt, gelöscht, hinzugefügt); eine Zustimmung zum Verwerfen galt nur für vorher. */
+  onInput: () => void;
 }
 
 /** Offene Änderungen: geänderte Zellen geladener Zeilen, gelöschte geladene Zeilen, neue Zeilen. */
@@ -63,7 +65,7 @@ const cellKey = (row: number, col: number) => `${row}:${col}`;
  *  unveränderte Werte sind lang, wenn die Seite sie gekürzt hat (der Kern zählt Zeichen, JavaScript UTF-16-Einheiten). */
 const isLongText = (value: DbValue): value is string => value !== null && value.length > DB_CELL_PREFIX;
 
-export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) {
+export function TableView({ api, notify, spec, onDirtyChange, onInput }: TableViewProps) {
   const [info, setInfo] = useState<DbTableInfo | null>(null);
   const [page, setPage] = useState<DbRowsPage | null>(null);
   const [offset, setOffset] = useState(0);
@@ -293,6 +295,7 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
 
   /** „Set NULL“: Bei einer gekürzten Zelle braucht der Änderungssatz erst den Hash ihres vollständigen Werts. */
   const setNull = (row: number, col: number) => {
+    onInput();
     if (!isTruncated(row, col) || originalAt(row, col) !== undefined) {
       setCell(row, col, null);
       return;
@@ -308,6 +311,7 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
 
   const addRow = () => {
     if (readOnly || saving || loading) return;
+    onInput();
     setChanges((c) => ({ ...c, added: [...c.added, new Map()] }));
     setSelected({ row: rowCount, col: 0 });
     window.setTimeout(() => gridRef.current?.scrollTo({ top: gridRef.current.scrollHeight }), 0);
@@ -315,6 +319,7 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
 
   const toggleDelete = (row: number) => {
     if (readOnly || saving || loading) return;
+    onInput();
     setChanges((c) => {
       if (row >= loaded.length) {
         const set = new Set(c.addedDeleted);
@@ -439,8 +444,13 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
       e.preventDefault();
       setMenu({ x: e.clientX, y: e.clientY, row, col });
     },
-    editChange: (value) => setEditing((current) => (current ? { ...current, value, touched: true } : current)),
+    editChange: (value) => {
+      onInput();
+      setEditing((current) => (current ? { ...current, value, touched: true } : current));
+    },
     editBlur: (e) => {
+      // Eine Rückfrage nimmt nur vorübergehend den Fokus: Die Eingabe bleibt stehen, und „Cancel“ führt zu ihr zurück.
+      if (e.relatedTarget instanceof Element && e.relatedTarget.closest('[aria-modal="true"]')) return;
       if (editAborted.current) editAborted.current = false;
       else commitEdit(e.relatedTarget === null);
     },
@@ -611,7 +621,10 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
               json={columns[col].json}
               readOnly={!canEdit(col) || isDeleted(row)}
               onApply={(value) => setCell(row, col, value)}
-              onTouchedChange={setBigEditorTouched}
+              onTouchedChange={(touched) => {
+                onInput();
+                setBigEditorTouched(touched);
+              }}
               onClose={close}
             />
           );

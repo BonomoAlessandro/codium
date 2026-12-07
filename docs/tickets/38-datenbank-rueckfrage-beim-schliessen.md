@@ -80,8 +80,11 @@ Ein Projekt öffnen oder klonen ersetzt kein Fenster, sondern öffnet ein neues.
 Er setzt auf dem Speichern vor dem Schliessen auf (Ticket 07). Das Gespräch mit den Fenstern steht in `src/main/core/windowClosing.ts`, die Entscheide in `AppCore` (`prepareToClose`, `closeRequested`, `exit`).
 
 1. **Speichern:** Der Kern bittet die Fenster mit `editor.flushRequest`, ihre Tabs zu speichern. Hat ein Fenster offene Tabellen-Änderungen, meldet es das sofort, ohne auf das Speichern zu warten. Sonst könnte ein langsames Laufwerk die Frist aufbrauchen, und das Fenster schlösse ungefragt.
-2. **Fragen:** Das Fenster bekommt `window.confirmClose` und bestätigt, dass es fragt. Ab dann gibt es keine Frist. Der Kern holt es nach vorne.
-3. **Noch eine Runde:** Nach den Antworten beginnt es bei 1., bis nirgends mehr Unbestätigtes offen ist. So zählen auch Änderungen, die während einer Frage in einem anderen Fenster entstehen, und alles bis dahin Getippte ist gespeichert.
+2. **Fragen:** Das Fenster bekommt `window.confirmClose`, zeigt die Frage sofort über allem anderen und bestätigt, dass es fragt. Ab dann gibt es keine Frist. Der Kern holt es nach vorne.
+3. **Noch eine Runde:** Nach den Antworten beginnt es bei 1., bis nirgends mehr Unbestätigtes offen ist. So zählen auch Änderungen, die während der Fragen entstehen, und alles bis dahin Getippte ist gespeichert.
+   - Eine Zustimmung gilt nur für den Stand, den der Nutzer vor sich hatte. Das Fenster zählt dafür die Eingaben in Tabellen und meldet sich nur noch einmal, wenn seither eine dazukam.
+   - Fenster, die eine Frist verstreichen liessen, lässt die nächste Runde aus. Sie dauert dann nur noch Millisekunden und erfasst, was während der Frist entstand.
+   - Meldet ein Fenster Änderungen, wartet die Runde höchstens noch 200 ms auf die anderen. Ein hängendes Fenster hält die Frage so nicht auf.
 
 Ohne offene Änderungen bleibt es bei einer Runde mit denselben Nachrichten wie vorher.
 
@@ -91,32 +94,65 @@ Ohne offene Änderungen bleibt es bei einer Runde mit denselben Nachrichten wie 
   - Antwortet ein Fenster von Anfang an nicht, schliesst es nach einer Frist, nicht nach zweien.
   - Hängt es erst während der Frage, schliesst es 3 s nach dem nächsten Versuch (Kreuz oder „Exit“): Jeder Versuch verlangt eine neue Bestätigung, dass es noch fragt. Ohne das liesse sich ein solches Fenster nie mehr schliessen.
 - **Mehrere Fenster bei „Exit“** wie im Ticket verlangt. Die Reihenfolge ist das Fenster, aus dem „Exit“ kam, dann nach der letzten Benutzung. „Discard“ in einem Fenster verwirft erst mit dem Beenden; bricht der Nutzer beim nächsten ab, ist noch alles da.
-- **Das Kreuz während „Exit“ fragt:** Am fragenden Fenster erinnert es nur; geschlossen wird mit dem Beenden, und das Projekt gilt weiter als offen.
+- **Das Kreuz während „Exit“:** Am fragenden Fenster erinnert es nur. Speichert „Exit“ noch, schliesst das Fenster ebenfalls erst mit dem Beenden. In beiden Fällen gilt das Projekt weiter als offen. Ein anderes Fenster lässt sich während der Frage normal schliessen.
+- **„Exit“ kommt zum Schliessen dazu:** Es bleibt bei einer Frage. Sie gilt jetzt dem Beenden, und Titel und Knopf sagen das.
 - **Zweiter Start während „Exit“:** Während Codium noch speichert, startet es danach neu, wie bisher. Während es fragt, zeigt der zweite Start nur die Frage.
 - **Beschriftung:** „Discard and Close“ und „Discard and Exit“, wie der Knopf beim Schliessen des Tabs („Discard and Close“), statt nur „Discard“. So steht auf dem Knopf, was er tut.
-- **Begonnene Eingaben zählen mit:** Alt + F4 und das Kreuz nehmen einer Zelle den Fokus nicht, also übernimmt sie ihre Eingabe nicht. Sie ginge sonst ohne Rückfrage verloren. Dasselbe gilt für Text im grossen Feld ohne „OK“. Das wirkt auch beim Schliessen des Tabs mit Ctrl + F4.
-- **Rückfrage über einem offenen Dialog:** Sie kann jetzt über Einstellungen, Klonen, Verbindung oder dem grossen Feld erscheinen. Deren Tasten ruhen so lange (`isTopDialog`); sonst schlösse Escape den Dialog darunter mit.
-- **Im Fenster-Port** fragt jetzt jeder Versuch den Kern. Vorher hielt ein Fenster, das sich gerade vorbereitete, jedes weitere Schliessen auf, auch das durch das Beenden der App. Bei höchstens 3 s fiel das nicht auf; mit einer offenen Frage hätte es das Beenden abgebrochen.
+- **Begonnene Eingaben zählen mit:** Alt + F4 und das Kreuz nehmen einer Zelle den Fokus nicht, also übernimmt sie ihre Eingabe nicht. Sie ginge sonst ohne Rückfrage verloren. Dasselbe gilt für Text im grossen Feld ohne „OK“. Das wirkt auch beim Schliessen des Tabs mit Ctrl + F4. Nach „Cancel“ steht die Zelle noch in der Eingabe, mit dem Fokus.
+- **Die Frage steht über allem** (`useAskNow`): über Einstellungen, Klonen, Verbindung, dem grossen Feld, Suchfenstern und über einer anderen Rückfrage.
+  - Die Tasten des Dialogs darunter ruhen so lange (`isTopDialog`); sonst schlösse Escape ihn mit.
+  - Nimmt ihr etwas darunter den Fokus, etwa ein fertig geladener Wert oder ein fertiger Klon, holt sie ihn zurück.
+- **Im Fenster-Port** fragt jetzt jeder Versuch den Kern, auch während sich das Fenster noch vorbereitet. Vorher verpuffte ein zweites Kreuz. Nur so kommt das Lebenszeichen zustande, das ein während der Frage hängendes Fenster wieder schliessbar macht.
 
 **Vorschlag:** ein dritter Knopf „Submit and Close“, der die Änderungen speichert und bei einem Fehler das Fenster offen lässt. Nicht gebaut, weil nicht verlangt.
 
 ### Tests
 
-- **`test/main/windowClosing.test.ts`**, 16 Tests mit nachgemachten Fenstern:
+- **`test/main/windowClosing.test.ts`**, 21 Tests mit nachgemachten Fenstern:
   - **Ein Fenster:** ohne Änderungen wie bisher, „Cancel“ und neuer Versuch, Speichern nach „Discard“, weiterer Versuch während der Frage, keine Antwort, Hängenbleiben während der Frage, fremde und verspätete Antworten.
-  - **„Exit“:** ohne Änderungen wie bisher, Abbrechen, mehrere Fenster nacheinander, Änderungen während der Frage, zweites „Exit“ und Kreuz, ein inzwischen geschlossenes Fenster, keine Antwort, Abmelden, zweiter Start.
-- **`test/ui/databaseClose.test.ts`**, 4 Tests gegen das Test-PostgreSQL:
+  - **„Exit“:** ohne Änderungen wie bisher, Abbrechen, mehrere Fenster nacheinander, Änderungen während der Frage, zweites „Exit“ und Kreuz, ein inzwischen geschlossenes Fenster, keine Antwort, Abmelden, zweiter Start. Seit dem Review dazu: ein hängendes Fenster neben einem mit Änderungen, neue Änderungen nach der Zustimmung und nach „Submit“, das Kreuz während des Speicherns, „Exit“ während einer Frage zum Schliessen.
+- **`test/ui/databaseClose.test.ts`**, 8 Tests gegen das Test-PostgreSQL:
   - das Kreuz mit „Cancel“ und „Discard and Close“, mit 4 s Wartezeit über die Frist hinaus; ein Fenster ohne Änderungen schliesst in unter 2 s;
-  - „Exit“ aus dem anderen Fenster;
+  - „Exit“ aus dem anderen Fenster, auch während das Kreuz schon fragt;
+  - zwei Fenster mit Änderungen: neue nach der Zustimmung werden noch einmal gefragt (seit dem Review);
+  - die Frage über einer offenen Rückfrage, den Einstellungen und einem Suchfenster, und ein Wert, der unter ihr fertig lädt (seit dem Review);
+  - Abmelden, während das Fenster fragt (seit dem Review);
   - begonnene Eingaben in der Zelle und im grossen Feld;
-  - eine abgestürzte Seite und eine, die 20 s rechnet: Das Fenster ist nach 2,5 bis 8 s zu.
+  - eine abgestürzte Seite, eine, die 30 s rechnet, und eine, die erst während der Frage hängen bleibt (beim zweiten Kreuz): Das Fenster ist jeweils nach 2,5 bis 8 s zu.
 - Die bestehenden Tests zum Schliessen, Beenden und Wiederöffnen sind unverändert.
 - **Gegenproben:** Je eine Stelle zurückgebaut, und der passende Test wird rot:
   - **Kern:** nie fragen, „Cancel“ nicht beachten, keine weitere Runde nach den Antworten, Erinnern ohne Frist, Frist auch während der Frage, Antworten aus fremden Fenstern, eine offene Frage beim Abmelden.
   - **App:** Schliessen trotz „Cancel“, begonnene Eingaben nicht zählen, Escape auch im Dialog darunter, Fokus zurück in die Tabelle statt in die Frage, zweite Frage beim zweiten Kreuz.
+  - **Nach dem Review:**
+    - Kern: Zustimmung für das ganze „Exit“, Kreuz während des Speicherns, hängendes Fenster hält die Frage auf, keine weitere Runde nach einer Frist, erster Grund bleibt, falsches Fenster beim zweiten Start.
+    - App: Frage in der Warteschlange, Frage unter später geöffneten Dialogen, Fokus nicht zurückgeholt, Zustimmung für alles, Zelle übernimmt beim Fragen.
+    - Das zweite Kreuz verpufft im Port: Diese Gegenprobe blieb zuerst grün. Seither prüft ein Test das Hängenbleiben während der Frage auch am echten Fenster.
 - **Wackeln gefunden und geklärt:** Der Test zur hängenden Oberfläche mass zuerst bis zum Ende des Prozesses und brauchte dafür manchmal 10 bis 17 s statt 3 s.
   - Ein Protokoll der Phasen zeigte, dass Codium auch dann nach 3,03 s fertig war. Node wartete danach noch auf den Debugger von Playwright („Waiting for the debugger to disconnect…“).
   - Jetzt misst der Test, wann das Fenster zu ist, und ein drittes Fenster hält Codium offen.
+
+## Review
+
+Ein zweiter Agent hat den Branch gegen Ticket, Spezifikation und Spielregeln geprüft. Zwingende Befunde gab es keine; zwei nannte er nahe daran. Eingearbeitet ist alles ausser dem Hinweis zum Installer.
+
+**Sollte behoben werden**
+
+1. **Die Frage konnte unsichtbar in der Warteschlange stehen.** War schon eine Rückfrage oder ein beschäftigter Dialog offen, meldete das Fenster „ich frage“, ohne dass etwas zu sehen war. Hing der Dialog davor, etwa an einem Git-Hook, liess sich das Fenster nicht mehr schliessen. Neu steht die Frage sofort über allem.
+2. **Eine Zustimmung bei „Exit“ galt für das ganze Fenster,** auch für Änderungen, die danach entstanden. Neu gilt sie nur für das, was bis dahin offen war. Das betrifft auch ein Fenster, das inzwischen mit „Submit“ gespeichert und deshalb nie gefragt hatte.
+3. **Das Kreuz, während „Exit“ noch speichert,** schloss das Fenster für sich allein, und sein Projekt ging beim nächsten Start nicht mehr auf. Ein Rückschritt gegenüber vorher, behoben.
+4. **Nach „Cancel“ war der Fokus weg,** wenn eine Zelle bearbeitet wurde. Neu bleibt die Zelle in der Eingabe und bekommt den Fokus zurück.
+5. **Das Beenden während einer Frage war am echten Fenster nicht getestet.** Ein UI-Test mit dem Ereignis zum Abmelden kam dazu.
+6. **Zwei knappe Zeitgrenzen in den Kern-Tests:** Die Tests prüfen jetzt die Nachrichten statt der Zeit.
+
+**Hinweise**
+
+7. **Zweiter Start:** Er zeigt jetzt das fragende Fenster, auch wenn zuletzt ein anderes benutzt wurde.
+8. **Text der Frage:** Kommt „Exit“ zum Schliessen dazu, sagt sie „Exit“ statt „Close Window“.
+9. **Dialoge unter der Frage** konnten ihr Fokus oder Platz nehmen. Behoben mit eigener Ebene und zurückgeholtem Fokus.
+   - Der Test dazu fand einen weiteren Fehler: Ging das grosse Feld erst unter der Frage auf, schloss Escape beide. Rückfragen verbrauchen die Taste jetzt ganz.
+10. **„Exit“ wartete mit der Frage auf das langsamste Fenster.** Neu höchstens 200 ms. Was während einer verstrichenen Frist entsteht, erfasst eine weitere Runde.
+11. **Testlücken** bei Rückfrage, Einstellungen und Suchfenster unter der Frage: geschlossen. Klonen und Verbindung nutzen denselben Weg (`isTopDialog`) und sind nicht eigens geprüft.
+12. **Installer ohne PowerShell:** Er schickt zuerst ein weiches `taskkill`, dann blitzt die Frage kurz auf, bevor er hart beendet. Nichts geändert; das Verhalten liegt beim Installer, und die Grenze steht in `offene-punkte.md`.
 
 ## Hinweise
 

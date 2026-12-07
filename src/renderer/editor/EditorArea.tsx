@@ -107,6 +107,8 @@ export interface EditorAreaHandle {
   openTable(table: TableSpec): void;
   /** Tabellen mit offenen Änderungen als `schema.tabelle`, in der Reihenfolge der Tabs (Ticket 38). */
   unsubmittedTables(): string[];
+  /** Zählt die Eingaben des Nutzers in Tabellen: Ist die Zahl gleich geblieben, ist nichts dazugekommen. */
+  tableInputs(): number;
 }
 
 /** Ein schreibgeschütztes Dokument für einen Tab. */
@@ -708,6 +710,8 @@ export const EditorArea = forwardRef<EditorAreaHandle, EditorAreaProps>(function
    */
   /** Tabelleninhalte mit offenem Änderungssatz (Ticket 21). */
   const dirtyTablesRef = useRef(new Set<string>());
+  const tableInputsRef = useRef(0);
+  const tableInputs = useCallback(() => tableInputsRef.current, []);
   const unsubmittedTables = useCallback(
     () => tabsRef.current.filter((t) => dirtyTablesRef.current.has(pathKey(t.path))).map(tableLabel),
     [],
@@ -1064,8 +1068,8 @@ export const EditorArea = forwardRef<EditorAreaHandle, EditorAreaProps>(function
 
   useImperativeHandle(
     ref,
-    () => ({ open, handleCommand, saveAll, openDocument, openDiff, openTable, unsubmittedTables }),
-    [open, handleCommand, saveAll, openDocument, openDiff, openTable, unsubmittedTables],
+    () => ({ open, handleCommand, saveAll, openDocument, openDiff, openTable, unsubmittedTables, tableInputs }),
+    [open, handleCommand, saveAll, openDocument, openDiff, openTable, unsubmittedTables, tableInputs],
   );
 
   // Verliert das Fenster den Fokus, wird alles gespeichert (etwa vor dem Wechsel in ein Terminal oder zu Git).
@@ -1859,6 +1863,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, EditorAreaProps>(function
                   if (dirty) dirtyTablesRef.current.add(pathKey(t.path));
                   else dirtyTablesRef.current.delete(pathKey(t.path));
                 }}
+                onInput={() => void tableInputsRef.current++}
               />
             </div>
           ) : null,

@@ -1113,13 +1113,15 @@ export interface Events {
   'app.settingsChanged': AppSettings;
   /**
    * Das Fenster schliesst sich gleich oder Codium endet: Die Oberfläche speichert alle Tabs und antwortet mit
-   * `editor.flushed` und derselben Kennung. Der Kern wartet darauf höchstens einige Sekunden. Mit `askAboutTables` meldet
-   * sie offene Änderungen in Tabellen; der Kern lässt dann fragen (`window.confirmClose`).
+   * `editor.flushed` und derselben Kennung. Der Kern wartet darauf höchstens einige Sekunden. Mit `tables` meldet
+   * sie offene Änderungen in Tabellen; der Kern lässt dann fragen (`window.confirmClose`). `new` heisst: nur, wenn seit
+   * der letzten Zustimmung in diesem Fenster etwas dazugekommen ist.
    */
-  'editor.flushRequest': { requestId: number; askAboutTables?: true };
+  'editor.flushRequest': { requestId: number; tables?: 'any' | 'new' };
   /**
    * Das Fenster soll fragen, ob offene Änderungen in Tabellen verworfen werden, und mit `window.confirmCloseAnswer`
-   * antworten (Ticket 38). Kommt die Anfrage noch einmal, während es fragt, bestätigt es nur mit `asking`.
+   * antworten (Ticket 38). Kommt die Anfrage noch einmal, während es fragt, bestätigt es nur mit `asking`; ein neuer
+   * Grund gilt dann für die offene Frage.
    */
   'window.confirmClose': { requestId: number; reason: CloseReason };
   /**

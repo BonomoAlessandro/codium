@@ -167,6 +167,8 @@ export class AppCore {
   private readonly preparing = new Map<number, Promise<boolean>>();
   /** Ein laufendes „Exit“: Es speichert und fragt noch; Codium endet erst, wenn alle Fenster zugestimmt haben. */
   private exiting: Promise<void> | null = null;
+  /** „Exit“ wartet gerade darauf, dass die Fenster speichern (nicht auf eine Antwort des Nutzers). */
+  private exitSaving: Promise<unknown> | null = null;
   /** Während „Exit“ speichert, kam ein zweiter Start; endet Codium gleich darauf, startet es neu. */
   private startedDuringExit = false;
   private readonly log: (message: string) => void;
@@ -389,9 +391,9 @@ export class AppCore {
       this.ports.windows.quit({ relaunch: true });
       return;
     }
-    // „Exit“ speichert noch und endet womöglich gleich; fragt es schon, will der Nutzer nur das Fenster sehen.
-    if (this.exiting && !this.closing.anyAsking) this.startedDuringExit = true;
-    const windowId = this.lastUsedWindow();
+    // „Exit“ speichert noch und endet womöglich gleich; fragt es schon, soll der Nutzer die Frage sehen.
+    if (this.exitSaving) this.startedDuringExit = true;
+    const windowId = this.closing.askingWindow ?? this.lastUsedWindow();
     if (windowId !== undefined) this.focusWindow(windowId);
   }
 
@@ -435,7 +437,7 @@ export class AppCore {
       this.finishQuit(false);
       return Promise.resolve();
     }
-    return this.closing.flush(windows, () => false).then(() => this.finishQuit(false));
+    return this.closing.flush(windows, () => undefined).then(() => this.finishQuit(false));
   }
 
   /** Der letzte Schritt des Beendens: Der Kern baut ab, danach endet die App. */
@@ -461,25 +463,40 @@ export class AppCore {
    * (Ticket 38). Liefert `false`, sobald der Nutzer bei einem Fenster abbricht.
    *
    * Nach den Antworten geht es von vorne los, bis in keinem Fenster mehr etwas Unbestätigtes offen ist: Während ein
-   * Fenster fragt, kann der Nutzer in den anderen weiterarbeiten. Die letzte Runde speichert alles, was bis dahin
-   * getippt wurde. Ohne offene Änderungen bleibt es bei einer Runde.
+   * Fenster fragt, kann der Nutzer in den anderen weiterarbeiten, auch in einem, das schon zugestimmt hat. Dort zählt
+   * die Zustimmung nur für das, was bis dahin offen war. Die letzte Runde speichert alles, was inzwischen getippt wurde.
+   * Ohne offene Änderungen bleibt es bei einer Runde.
    */
   private async prepareToClose(windows: () => number[], reason: CloseReason): Promise<boolean> {
     const confirmed = new Set<number>();
+    /** Hat die Frage nicht gezeigt: Es hängt, niemand wartet mehr darauf. */
     const unresponsive = new Set<number>();
+    /** Hat die letzte Frist verstreichen lassen. Nach einer Frage, also nach einer Weile, bekommt es eine neue. */
+    const silent = new Set<number>();
     for (;;) {
-      const open = this.openProjectWindows(windows()).filter((id) => !unresponsive.has(id));
-      const changed = await this.closing.flush(open, (id) => !confirmed.has(id));
+      const open = this.openProjectWindows(windows()).filter((id) => !unresponsive.has(id) && !silent.has(id));
+      const round = this.closing.flush(open, (id) => (confirmed.has(id) ? 'new' : 'any'));
+      if (reason === 'exit') this.exitSaving = round;
+      const result = await round;
+      if (reason === 'exit') this.exitSaving = null;
       // Inzwischen endet Codium ohne Rückfrage (etwa beim Abmelden von Windows).
-      if (this.quitting || changed.length === 0) return true;
+      if (this.quitting) return true;
+      if (result.changed.length === 0) {
+        if (result.silent.length === 0) return true;
+        // Die Runde hat bis zur Frist gedauert, und die übrigen Fenster waren so lange bedienbar: ohne das stumme Fenster
+        // noch einmal, das geht sofort (Review).
+        for (const id of result.silent) silent.add(id);
+        continue;
+      }
       this.startedDuringExit = false;
-      for (const windowId of changed) {
+      for (const windowId of result.changed) {
         if (!this.openProjectWindows([windowId]).length) continue;
         const answer = await this.closing.ask(windowId, reason);
         if (answer === 'cancel') return false;
         if (answer === 'unresponsive') unresponsive.add(windowId);
         confirmed.add(windowId);
       }
+      silent.clear();
     }
   }
 
@@ -496,6 +513,9 @@ export class AppCore {
     if (running) return running;
     // „Exit“ fragt gerade in diesem Fenster; schliessen wird es sich mit dem Beenden, nicht für sich allein.
     if (asking) return Promise.resolve(false);
+    // „Exit“ speichert noch: Gleich endet Codium und schliesst auch dieses Fenster. Schlösse es vorher für sich allein,
+    // gälte sein Projekt nicht mehr als „beim Beenden offen“ (Review).
+    if (this.exitSaving) return this.exitSaving.then(() => false);
     const work = this.prepareToClose(() => [windowId], 'close').finally(() => this.preparing.delete(windowId));
     this.preparing.set(windowId, work);
     return work;
