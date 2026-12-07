@@ -109,8 +109,14 @@ Ohne offene Änderungen bleibt es bei einer Runde mit denselben Nachrichten wie 
   - das Kreuz mit „Cancel“ und „Discard and Close“, mit 4 s Wartezeit über die Frist hinaus; ein Fenster ohne Änderungen schliesst in unter 2 s;
   - „Exit“ aus dem anderen Fenster;
   - begonnene Eingaben in der Zelle und im grossen Feld;
-  - eine Seite, die 20 s rechnet, und eine abgestürzte.
+  - eine abgestürzte Seite und eine, die 20 s rechnet: Das Fenster ist nach 2,5 bis 8 s zu.
 - Die bestehenden Tests zum Schliessen, Beenden und Wiederöffnen sind unverändert.
+- **Gegenproben:** Je eine Stelle zurückgebaut, und der passende Test wird rot:
+  - **Kern:** nie fragen, „Cancel“ nicht beachten, keine weitere Runde nach den Antworten, Erinnern ohne Frist, Frist auch während der Frage, Antworten aus fremden Fenstern, eine offene Frage beim Abmelden.
+  - **App:** Schliessen trotz „Cancel“, begonnene Eingaben nicht zählen, Escape auch im Dialog darunter, Fokus zurück in die Tabelle statt in die Frage, zweite Frage beim zweiten Kreuz.
+- **Wackeln gefunden und geklärt:** Der Test zur hängenden Oberfläche mass zuerst bis zum Ende des Prozesses und brauchte dafür manchmal 10 bis 17 s statt 3 s.
+  - Ein Protokoll der Phasen zeigte, dass Codium auch dann nach 3,03 s fertig war. Node wartete danach noch auf den Debugger von Playwright („Waiting for the debugger to disconnect…“).
+  - Jetzt misst der Test, wann das Fenster zu ist, und ein drittes Fenster hält Codium offen.
 
 ## Hinweise
 
