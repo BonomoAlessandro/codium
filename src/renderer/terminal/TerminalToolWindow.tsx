@@ -15,9 +15,10 @@ import { Terminal } from '@xterm/xterm';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { CodiumApi } from '../../shared/types';
 import { errorText } from '../errors';
-import { CloseIcon, PlusIcon } from '../icons';
+import { PlusIcon } from '../icons';
 import { bindingForKey } from '../keymap';
 import { ToolWindowHeader } from '../project/ToolWindowHeader';
+import { ToolWindowTabs } from '../project/ToolWindowTabs';
 import { keepScrollbarVisible, terminalScrollbarOptions } from './terminalScrollbar';
 import { terminalTheme } from './terminalTheme';
 import { nextTerminalTitle } from './terminalTitles';
@@ -103,24 +104,19 @@ export const TerminalToolWindow = forwardRef<TerminalToolWindowHandle, TerminalT
 
   return (
     <>
-      <ToolWindowHeader title="Terminal" onHide={onHide}>
-        <div className="terminal-tabs" role="tablist" aria-label="Terminals">
-          {tabs.map((tab) => (
-            <div
-              key={tab.key}
-              role="tab"
-              aria-selected={tab.key === active}
-              aria-label={tab.title}
-              className={`find-tab${tab.key === active ? ' active' : ''}`}
-              onMouseDown={(e) => {
-                if (e.button === 0 && renaming !== tab.key) setActive(tab.key);
-              }}
-              onAuxClick={(e) => {
-                if (e.button === 1) views.current.get(tab.key)?.close();
-              }}
-              onDoubleClick={() => setRenaming(tab.key)}
-            >
-              {renaming === tab.key ? (
+      <ToolWindowHeader
+        title="Terminal"
+        onHide={onHide}
+        tabs={
+          <ToolWindowTabs
+            label="Terminals"
+            tabs={tabs}
+            active={active}
+            onSelect={setActive}
+            onClose={(key) => views.current.get(key)?.close()}
+            onDoubleClick={setRenaming}
+            renderTitle={(tab) =>
+              renaming === tab.key ? (
                 <input
                   className="terminal-tab-rename"
                   aria-label="Rename Terminal"
@@ -134,25 +130,15 @@ export const TerminalToolWindow = forwardRef<TerminalToolWindowHandle, TerminalT
                     else if (e.key === 'Escape') setRenaming(null);
                   }}
                 />
-              ) : (
-                <span>{tab.title}</span>
-              )}
-              <button
-                type="button"
-                className="find-tab-close"
-                aria-label={`Close ${tab.title}`}
-                title="Close"
-                onClick={() => views.current.get(tab.key)?.close()}
-              >
-                <CloseIcon />
-              </button>
-            </div>
-          ))}
-          <button type="button" className="icon-button" aria-label="New Terminal" title="New Terminal" onClick={() => add()}>
-            <PlusIcon />
-          </button>
-        </div>
-      </ToolWindowHeader>
+              ) : undefined
+            }
+          >
+            <button type="button" className="icon-button" aria-label="New Terminal" title="New Terminal" onClick={() => add()}>
+              <PlusIcon />
+            </button>
+          </ToolWindowTabs>
+        }
+      />
       <div
         className="tool-window-body terminal-body"
         tabIndex={-1}

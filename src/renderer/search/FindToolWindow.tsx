@@ -3,8 +3,9 @@
 
 import { useMemo, useState } from 'react';
 import type { ProjectInfo, SearchMatch } from '../../shared/types';
-import { CloseIcon, FileIcon } from '../icons';
+import { FileIcon } from '../icons';
 import { ToolWindowHeader } from '../project/ToolWindowHeader';
+import { ToolWindowTabs } from '../project/ToolWindowTabs';
 import { baseName, parentPath, relativeLabel } from '../project/filePaths';
 import { groupByFile, matchParts } from './searchResults';
 
@@ -28,32 +29,14 @@ interface FindToolWindowProps {
 
 export function FindToolWindow({ project, tabs, activeId, onSelect, onCloseTab, onOpenMatch, onHide }: FindToolWindowProps) {
   const active = tabs.find((t) => t.id === activeId) ?? tabs[0];
+  const strip = useMemo(() => tabs.map((t) => ({ key: t.id, title: t.title })), [tabs]);
   return (
     <>
-      <ToolWindowHeader title="Find" onHide={onHide}>
-        <div className="find-tabs" role="tablist" aria-label="Find Results">
-          {tabs.map((tab) => (
-            <div
-              key={tab.id}
-              role="tab"
-              aria-selected={tab === active}
-              aria-label={tab.title}
-              className={`find-tab${tab === active ? ' active' : ''}`}
-              onMouseDown={(e) => {
-                if (e.button === 0) onSelect(tab.id);
-              }}
-              onAuxClick={(e) => {
-                if (e.button === 1) onCloseTab(tab.id);
-              }}
-            >
-              <span>{tab.title}</span>
-              <button type="button" className="find-tab-close" aria-label={`Close ${tab.title}`} title="Close" onClick={() => onCloseTab(tab.id)}>
-                <CloseIcon />
-              </button>
-            </div>
-          ))}
-        </div>
-      </ToolWindowHeader>
+      <ToolWindowHeader
+        title="Find"
+        onHide={onHide}
+        tabs={<ToolWindowTabs label="Find Results" tabs={strip} active={active?.id ?? null} onSelect={onSelect} onClose={onCloseTab} />}
+      />
       <div className="tool-window-body find-body">{active && <FindResults key={active.id} project={project} tab={active} onOpenMatch={onOpenMatch} />}</div>
     </>
   );

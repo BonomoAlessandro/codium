@@ -147,6 +147,10 @@ Stand 2026-11-25, nach Ticket 28. Gelegentlich rot, einzeln jeweils grün:
   2026-11-30 (Ticket 40, nach dem Review) in einem vollen Lauf „zeigt ohne Repository kein Branch-Menü …“
   (`git.test.ts`): Zeitlimit 90 s ohne hängenden Schritt, leeres Projekt ohne Sprachserver; kein Standby, einzeln
   dreimal grün, der nächste volle Lauf grün.
+- Schnell: „bewertet 100 000 Pfade schnell genug für jeden Tastendruck“ (`search.test.ts`). Am 2026-12-07 (Ticket 41, nach
+  dem Review) einmal im vollen Lauf nach 44 s rot, auf einem nebenher belasteten Rechner, ohne Standby; die Meldung ist
+  nicht festgehalten. Einzeln danach 3 von 3 grün, der nächste volle Lauf grün. Der Test misst ein Verhältnis zu einer
+  Vergleichsarbeit, damit Last sich aufhebt; beobachten, ob das genügt.
 - Langsam: einmal 4 Terminal-Tests; einmal ein Absturz des Test-Workers in `terminal.test.ts` (0xC0000005, node-pty).
 
 Behoben am 2026-11-24 (Ticket 27, Ursachen und Messungen dort):

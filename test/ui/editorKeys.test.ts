@@ -255,28 +255,37 @@ describe('Tastenbelegung und Tabs', () => {
     const { dataRoot } = setup(Object.fromEntries(names.map((n) => [n, n])));
     const { codium, page } = await launchAlpha(dataRoot);
     await withApp(codium, async () => {
-      for (const name of names) await item(page, name).dblclick();
+      const inView = (name: string) =>
+        tab(page, name).evaluate((el) => {
+          const list = el.parentElement!.getBoundingClientRect();
+          const box = el.getBoundingClientRect();
+          return box.left >= list.left - 1 && box.right <= list.right + 1;
+        });
+      // Der zuletzt geöffnete Tab ist immer ganz zu sehen, auch der, mit dem der Pfeil erscheint und die Leiste schmaler wird
+      // (Ticket 41).
+      for (const name of names) {
+        await item(page, name).dblclick();
+        await expect.poll(() => tab(page, name).count()).toBe(1);
+        await expect.poll(() => inView(name), { message: name }).toBe(true);
+      }
       await expect.poll(() => tabLabels(page)).toEqual(names);
-      // Die Leiste ist breiter als ihr Platz; der aktive (letzte) Tab ist trotzdem zu sehen.
+      // Die Leiste ist breiter als ihr Platz.
       await expect.poll(() => tabList(page).evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-      expect(await tab(page, 'File24.txt').isVisible()).toBe(true);
 
-      await page.getByRole('button', { name: 'Show All Tabs' }).click();
+      const arrow = page.getByRole('button', { name: 'Show All Tabs' });
       const all = page.getByRole('menu', { name: 'All Tabs' });
+      // Ein zweiter Klick auf den Pfeil schliesst die Liste wieder (Ticket 41, Review).
+      await arrow.click();
+      await all.waitFor();
+      await arrow.click();
+      await all.waitFor({ state: 'detached' });
+      await arrow.click();
       await all.waitFor();
       expect(await all.getByRole('menuitem').count()).toBe(24);
       await all.getByRole('menuitem', { name: 'File01.txt' }).click();
       await expect.poll(() => activeTab(page)).toBe('File01.txt');
       // Der gewählte Tab wird ins Bild gescrollt.
-      await expect
-        .poll(() =>
-          tab(page, 'File01.txt').evaluate((el) => {
-            const list = el.parentElement!.getBoundingClientRect();
-            const box = el.getBoundingClientRect();
-            return box.left >= list.left - 1 && box.right <= list.right + 1;
-          }),
-        )
-        .toBe(true);
+      await expect.poll(() => inView('File01.txt')).toBe(true);
     });
   });
 
