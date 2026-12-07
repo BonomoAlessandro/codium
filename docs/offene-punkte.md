@@ -51,6 +51,8 @@ erklären die Hintergründe.
   gelassen (Entscheid des Nutzers 2026-11-30; 12).
 - Umbenennen einer offenen Datei verliert ihren Rückgängig-Verlauf (Monaco führt Modelle unter ihrer Adresse; 05).
 - Ctrl + Tab wechselt ohne Umschaltliste (IntelliJ zeigt eine; 06).
+- Bei sehr langen Dateinamen ist der Schliessen-Knopf im Datei-Tab nur 12 statt 18 px breit: Er gibt mit dem Namen nach
+  (`.editor-tab-close` ohne `flex: none`; gefunden im Review von Ticket 42, schon vorher so).
 - Schreibt ein anderes Programm genau zwischen der Stand-Prüfung und dem Schreiben, geht dessen Änderung verloren (07).
 - Wird eine Datei mit ungespeicherten Eingaben gelöscht, schliesst ihr Tab und die Eingaben sind weg (Spezifikation; 07).
 - Eine `.gitignore` über dem Projektordner gilt nur, wenn das Projekt in einem Repository liegt, wie bei Git (08).

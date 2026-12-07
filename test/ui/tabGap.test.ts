@@ -18,7 +18,11 @@ interface TabBox {
   /** Seine runde Fläche (`::before`), sichtbar beim aktiven Tab und unter der Maus. */
   faceLeft: number;
   faceRight: number;
-  faceColor: string;
+  /** Ob die Fläche gefärbt ist, und ob stattdessen der ganze Tab samt Abstand es ist. */
+  faceColored: boolean;
+  tabColored: boolean;
+  /** Ob jedes Element im Tab über der Fläche liegt; sonst verdeckte sie Name und Kreuz. */
+  contentOnTop: boolean;
   /** Erstes und letztes Element im Tab, mit seinem Abstand zur Fläche. */
   before: number;
   after: number;
@@ -27,8 +31,9 @@ interface TabBox {
 const tabList = (page: Page, name: string) => page.getByRole('tablist', { name, exact: true });
 
 function measure(list: Locator): Promise<TabBox[]> {
-  return list.evaluate((el) =>
-    [...el.children].map((tab) => {
+  return list.evaluate((el) => {
+    const colored = (style: CSSStyleDeclaration) => style.backgroundColor !== 'rgba(0, 0, 0, 0)';
+    return [...el.children].map((tab) => {
       const box = tab.getBoundingClientRect();
       const face = getComputedStyle(tab, '::before');
       const faceLeft = box.left + Number.parseFloat(face.left);
@@ -38,17 +43,31 @@ function measure(list: Locator): Promise<TabBox[]> {
         right: box.right,
         faceLeft,
         faceRight,
-        faceColor: face.backgroundColor,
+        faceColored: colored(face),
+        tabColored: colored(getComputedStyle(tab)),
+        // Das Kreuz eines Tabs, der weder aktiv noch unter der Maus ist, ist verborgen und nimmt nichts an.
+        contentOnTop: [...tab.children]
+          .filter((child) => getComputedStyle(child).visibility === 'visible')
+          .every((child) => {
+            const b = child.getBoundingClientRect();
+            return child.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
+          }),
         before: tab.firstElementChild!.getBoundingClientRect().left - faceLeft,
         after: faceRight - tab.lastElementChild!.getBoundingClientRect().right,
       };
-    }),
-  );
+    });
+  });
 }
 
-/** Zwischen allen benachbarten Flächen liegt der freigegebene Abstand, und die Tabs lassen keine Lücke. */
-function expectGaps(tabs: TabBox[], inner: { before: number; after: number }): void {
+/**
+ * Zwischen allen benachbarten Flächen liegt der freigegebene Abstand, und die Tabs lassen keine Lücke. Gefärbt sind genau
+ * die Flächen der Tabs in `colored`, nie der Abstand daneben.
+ */
+function expectGaps(tabs: TabBox[], inner: { before: number; after: number }, colored: number[]): void {
+  expect(tabs.flatMap((t, i) => (t.faceColored ? [i] : []))).toEqual(colored);
   for (const [i, tab] of tabs.entries()) {
+    expect(tab.tabColored, `Tab ${i}: Farbe nur auf der Fläche`).toBe(false);
+    expect(tab.contentOnTop, `Tab ${i}: Inhalt über der Fläche`).toBe(true);
     expect(tab.before, `Tab ${i}: Rand links`).toBeCloseTo(inner.before, 0);
     expect(tab.after, `Tab ${i}: Rand rechts`).toBeCloseTo(inner.after, 0);
     if (i === 0) continue;
@@ -97,16 +116,13 @@ describe('Abstand zwischen den Tabs', () => {
       const list = tabList(page, 'Editor Tabs');
       await expect.poll(() => list.getByRole('tab').count()).toBe(files.length);
       const tabs = await measure(list);
-      expectGaps(tabs, { before: 9, after: 5 });
+      expectGaps(tabs, { before: 9, after: 5 }, [2]);
       // Die erste Fläche steht, wo sie immer stand.
       expect(tabs[0].faceLeft - (await list.boundingBox())!.x).toBeCloseTo(5, 1);
 
       // Der aktive Tab und sein Nachbar unter der Maus: zwei sichtbare Flächen nebeneinander.
       await list.getByRole('tab', { name: 'pom.xml', exact: true }).hover();
-      const hovered = await measure(list);
-      const transparent = 'rgba(0, 0, 0, 0)';
-      expect(hovered.map((t) => t.faceColor !== transparent)).toEqual([false, false, true, true]);
-      expectGaps(hovered, { before: 9, after: 5 });
+      expectGaps(await measure(list), { before: 9, after: 5 }, [2, 3]);
 
       await expectClicksBetween(page, 'Editor Tabs', 3);
     });
@@ -122,7 +138,7 @@ describe('Abstand zwischen den Tabs', () => {
         await page.getByRole('button', { name: 'New Terminal' }).click();
         await terminals.getByRole('tab', { name: `Local (${n})`, exact: true }).waitFor();
       }
-      expectGaps(await measure(terminals), { before: 8, after: 4 });
+      expectGaps(await measure(terminals), { before: 8, after: 4 }, [2]);
       await expectClicksBetween(page, 'Terminals', 1);
 
       await page.getByRole('treeitem', { name: 'Alpha', exact: true }).click();
@@ -135,12 +151,12 @@ describe('Abstand zwischen den Tabs', () => {
         await popup.getByRole('button', { name: 'Open in Find Window' }).click();
         await tabList(page, 'Find Results').getByRole('tab', { name: query, exact: true }).waitFor();
       }
-      expectGaps(await measure(tabList(page, 'Find Results')), { before: 8, after: 4 });
+      expectGaps(await measure(tabList(page, 'Find Results')), { before: 8, after: 4 }, [1]);
       await expectClicksBetween(page, 'Find Results', 1);
 
       await stripe.getByRole('button', { name: 'Git', exact: true }).click();
       await tabList(page, 'Git').waitFor();
-      expectGaps(await measure(tabList(page, 'Git')), { before: 8, after: 4 });
+      expectGaps(await measure(tabList(page, 'Git')), { before: 8, after: 4 }, [0]);
       await expectClicksBetween(page, 'Git', 1);
     });
   });

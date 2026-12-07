@@ -65,6 +65,7 @@ Typ HITL, weil es ums Aussehen geht und „ein wenig“ sich am Bild entscheidet
 
 - [ ] Mit mehreren offenen Dateien sind die Tabs klar voneinander getrennt, auch wenn die Maus neben dem aktiven Tab steht.
 - [ ] Die Leiste wirkt nicht zu locker, und es passen noch genug Tabs hinein.
+- [ ] Die Tabs in „Terminal“, „Find“ und „Git“ haben denselben Abstand.
 
 ## Entscheidung (2026-12-07)
 
@@ -77,7 +78,7 @@ Dem Nutzer lagen Bilder mit 2 px (heute), 4, 6 und 8 px vor, bei 100 % und 150 %
 
 - **Eine Variable:** `--tab-gap: 6px` in `tokens.css` gilt für beide Arten von Tab-Leisten.
 - **Datei-Tabs** (`.editor-tab`): Die Fläche ist auf jeder Seite um die Hälfte des Abstands eingerückt, der Innenabstand des Tabs ist um ebenso viel grösser. Die Tabs stossen weiter aneinander, und Symbol, Name und Kreuz stehen in der Fläche, wo sie standen. Die erste Fläche beginnt wie bisher 5 px neben dem Rand der Leiste.
-- **Werkzeugfenster** (`.find-tab`): derselbe Aufbau mit einer eigenen Fläche (`::before`) statt einer Lücke zwischen den Tabs. Die 2 px dort waren bisher ein toter Streifen; jetzt trifft auch hier jeder Klick einen Tab.
+- **Werkzeugfenster** (`.find-tab`): derselbe Aufbau mit einer eigenen Fläche (`::before`) statt einer Lücke zwischen den Tabs. Die 2 px dort waren bisher ein toter Streifen; jetzt trifft auch hier jeder Klick einen Tab. Rechts der letzten Fläche, vor „+“ bzw. „Hide“, sind es dadurch 5 px statt 2 px.
 - **Höchstbreiten:** Bei den Datei-Tabs begrenzen die 320 px nur den Inhalt, der Abstand ändert daran nichts. In den Werkzeugfenstern zählte der Rand mit; die Fläche ist dort weiter höchstens 240 px breit, der Abstand kommt dazu.
 - **Platz:** Jeder Tab ist 4 px breiter als vorher. Im Testfenster passten bei vielen Tabs in allen Varianten gleich viele ganz ins Bild, nämlich sechs.
 
@@ -86,8 +87,18 @@ Dem Nutzer lagen Bilder mit 2 px (heute), 4, 6 und 8 px vor, bei 100 % und 150 %
 - **`test/ui/tabGap.test.ts`**, 2 Tests, zuerst rot mit dem alten Abstand:
   - Datei-Tabs: 6 px zwischen allen Flächen, auch zwischen dem aktiven und dem unter der Maus, keine Lücke zwischen den Tabs, Innenabstände wie bisher, und ein Klick knapp links und rechts der Mitte wählt den linken bzw. rechten Tab.
   - Dasselbe für „Terminal“, „Find“ und „Git“.
+  - In allen vier Leisten (seit dem Review): Gefärbt ist nur die Fläche des aktiven Tabs bzw. des Datei-Tabs unter der Maus, nie der Abstand daneben, und Name, Symbol und Kreuz liegen über ihr.
 - **`test/ui/toolWindowTabs.test.ts`:** Die Höchstbreite von 240 px wird jetzt an der Fläche gemessen.
-- **Gegenproben:** 7, alle rot: Variable auf 4 px, Abstand als Lücke zwischen den Tabs (beide Leisten), Innenabstand ohne Zuwachs, erste Fläche eingerückt, Fläche ohne Abstand, Höchstbreite ohne den Abstand.
+- **Gegenproben:** 7, alle rot: Variable auf 4 px, Abstand als Lücke zwischen den Tabs (beide Leisten), Innenabstand ohne Zuwachs, erste Fläche eingerückt, Fläche ohne Abstand, Höchstbreite ohne den Abstand. Dazu 4 zum Review, ebenfalls rot: Farbe am ganzen Tab, aktiver Tab ohne Farbe, Inhalt unter der Fläche (beide Leisten).
+
+## Review
+
+Ein zweiter Agent hat den Branch gegen Ticket, Spezifikation und Spielregeln geprüft. In der App fand er keinen Fehler.
+
+1. **Der Test prüfte in den Werkzeugfenstern nur die Lage der Fläche, nicht, ob sie zu sehen ist.** Mit der Farbe am ganzen Tab, ohne Farbe oder mit verdecktem Inhalt blieb er grün. Behoben, auch für die Datei-Tabs.
+2. **In „Abnahme von Hand“ fehlte der Punkt zu den Werkzeugfenstern,** der in der Prüfliste schon stand. Ergänzt.
+3. **Der grössere Abstand vor „+“ und „Hide“** stand nicht im Ticket. Ergänzt; das Aussehen bleibt, es wirkt ruhiger als vorher.
+4. **Schon vorher so:** Bei sehr langen Dateinamen ist der Schliessen-Knopf im Datei-Tab nur 12 statt 18 px breit. Nicht geändert, weil dieses Ticket innen nichts ändert; nachgetragen in `offene-punkte.md`.
 
 ## Hinweise
 
