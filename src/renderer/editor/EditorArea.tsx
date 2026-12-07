@@ -105,6 +105,10 @@ export interface EditorAreaHandle {
   openDiff(diff: DiffSpec): void;
   /** Öffnet den Inhalt einer Tabelle oder View als Tab (Ticket 21). */
   openTable(table: TableSpec): void;
+  /** Tabellen mit offenen Änderungen als `schema.tabelle`, in der Reihenfolge der Tabs (Ticket 38). */
+  unsubmittedTables(): string[];
+  /** Zählt die Eingaben des Nutzers in Tabellen: Ist die Zahl gleich geblieben, ist nichts dazugekommen. */
+  tableInputs(): number;
 }
 
 /** Ein schreibgeschütztes Dokument für einen Tab. */
@@ -175,6 +179,9 @@ interface Tab {
    */
   hidden?: true;
 }
+
+/** Der Name einer Tabelle in Rückfragen: `schema.tabelle`. */
+const tableLabel = (tab: Tab) => (tab.content?.kind === 'table' ? `${tab.content.table.schema}.${tab.content.table.table}` : tab.path);
 
 /** Befehle im Editor, die auch mit dem Fokus in Monacos Suchfeld oder Eingabe wirken; die anderen brauchen den Text. */
 const WIDGET_COMMANDS: ReadonlySet<AreaCommand> = new Set(['editor.find', 'editor.replace', 'editor.gotoLine']);
@@ -703,6 +710,12 @@ export const EditorArea = forwardRef<EditorAreaHandle, EditorAreaProps>(function
    */
   /** Tabelleninhalte mit offenem Änderungssatz (Ticket 21). */
   const dirtyTablesRef = useRef(new Set<string>());
+  const tableInputsRef = useRef(0);
+  const tableInputs = useCallback(() => tableInputsRef.current, []);
+  const unsubmittedTables = useCallback(
+    () => tabsRef.current.filter((t) => dirtyTablesRef.current.has(pathKey(t.path))).map(tableLabel),
+    [],
+  );
   const closeByUser = useCallback(
     async (requested: readonly string[]) => {
       let paths = requested;
@@ -718,7 +731,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, EditorAreaProps>(function
         const choice = await askRef.current({
           title: 'Close',
           message: 'These tables have changes that are not submitted. Close them anyway and discard the changes?',
-          items: dirtyTables.map((t) => (t.content?.kind === 'table' ? `${t.content.table.schema}.${t.content.table.table}` : t.path)),
+          items: dirtyTables.map(tableLabel),
           buttons: [
             { id: 'discard', label: 'Discard and Close' },
             { id: 'cancel', label: 'Cancel', primary: true },
@@ -1053,7 +1066,11 @@ export const EditorArea = forwardRef<EditorAreaHandle, EditorAreaProps>(function
     [activate, setTabs],
   );
 
-  useImperativeHandle(ref, () => ({ open, handleCommand, saveAll, openDocument, openDiff, openTable }), [open, handleCommand, saveAll, openDocument, openDiff, openTable]);
+  useImperativeHandle(
+    ref,
+    () => ({ open, handleCommand, saveAll, openDocument, openDiff, openTable, unsubmittedTables, tableInputs }),
+    [open, handleCommand, saveAll, openDocument, openDiff, openTable, unsubmittedTables, tableInputs],
+  );
 
   // Verliert das Fenster den Fokus, wird alles gespeichert (etwa vor dem Wechsel in ein Terminal oder zu Git).
   useEffect(() => {
@@ -1846,6 +1863,7 @@ export const EditorArea = forwardRef<EditorAreaHandle, EditorAreaProps>(function
                   if (dirty) dirtyTablesRef.current.add(pathKey(t.path));
                   else dirtyTablesRef.current.delete(pathKey(t.path));
                 }}
+                onInput={() => void tableInputsRef.current++}
               />
             </div>
           ) : null,

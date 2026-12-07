@@ -991,8 +991,17 @@ export interface Commands {
   'project.recentFiles': { params: void; result: string[] };
   /** Merkt eine Datei als zuletzt geöffnet (höchstens 50 im Projekt-Zustand). */
   'project.addRecentFile': { params: { path: string }; result: void };
-  /** Antwort auf `editor.flushRequest`: Alle Tabs des Fensters sind gespeichert (oder liessen sich nicht speichern). */
-  'editor.flushed': { params: { requestId: number }; result: void };
+  /**
+   * Antwort auf `editor.flushRequest`: Alle Tabs des Fensters sind gespeichert (oder liessen sich nicht speichern). Mit
+   * `unsubmittedTables` hat eine Tabelle offene Änderungen; das meldet das Fenster sofort, noch vor dem Speichern
+   * (Ticket 38).
+   */
+  'editor.flushed': { params: { requestId: number; unsubmittedTables?: true }; result: void };
+  /**
+   * Antwort auf `window.confirmClose`: zuerst `asking`, sobald das Fenster fragt, dann die Wahl des Nutzers. Ohne offene
+   * Änderungen gleich `close`.
+   */
+  'window.confirmCloseAnswer': { params: { requestId: number; answer: 'asking' | 'close' | 'cancel' }; result: void };
   /**
    * Ändert Einstellungen (nur die angegebenen Felder) und liefert alle. Die Änderung geht als `app.settingsChanged`
    * an alle Fenster. Ungültige Werte (etwa eine Schriftgrösse ausserhalb von 6 bis 72, ein JDK, das kein absoluter
@@ -1091,6 +1100,9 @@ export interface Commands {
   'files.javaKinds': { params: { paths: string[] }; result: JavaKindEntry[] };
 }
 
+/** Warum ein Fenster nach offenen Änderungen fragt: Es soll sich schliessen, oder Codium soll enden („Exit“). */
+export type CloseReason = 'close' | 'exit';
+
 /** Alle Ereignisse: Name → Nutzlast. */
 export interface Events {
   /** Eine Meldung für das Fenster. */
@@ -1101,9 +1113,17 @@ export interface Events {
   'app.settingsChanged': AppSettings;
   /**
    * Das Fenster schliesst sich gleich oder Codium endet: Die Oberfläche speichert alle Tabs und antwortet mit
-   * `editor.flushed` und derselben Kennung. Der Kern wartet darauf höchstens einige Sekunden.
+   * `editor.flushed` und derselben Kennung. Der Kern wartet darauf höchstens einige Sekunden. Mit `tables` meldet
+   * sie offene Änderungen in Tabellen; der Kern lässt dann fragen (`window.confirmClose`). `new` heisst: nur, wenn seit
+   * der letzten Zustimmung in diesem Fenster etwas dazugekommen ist.
    */
-  'editor.flushRequest': { requestId: number };
+  'editor.flushRequest': { requestId: number; tables?: 'any' | 'new' };
+  /**
+   * Das Fenster soll fragen, ob offene Änderungen in Tabellen verworfen werden, und mit `window.confirmCloseAnswer`
+   * antworten (Ticket 38). Kommt die Anfrage noch einmal, während es fragt, bestätigt es nur mit `asking`; ein neuer
+   * Grund gilt dann für die offene Frage.
+   */
+  'window.confirmClose': { requestId: number; reason: CloseReason };
   /**
    * Treffer einer Projektsuche, gesammelt. Zuletzt kommt eines mit `done`; mit `limitReached` gibt es mehr Treffer, als
    * gemeldet wurden, mit `error` ist die Suche gescheitert (etwa ein ungültiger regulärer Ausdruck).

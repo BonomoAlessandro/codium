@@ -2,6 +2,10 @@
 // Text, eine Liste von Einträgen (etwa betroffene Dateien) und Knöpfe. Alle Tickets fragen über `useAsk` nach; die
 // Antwort ist die Kennung des gewählten Knopfs, `null` bei Escape. Mehrere Rückfragen kommen nacheinander.
 //
+// Die Ausnahme ist `useAskNow` (Ticket 38): Die Rückfrage beim Schliessen des Fensters erscheint sofort über allem, auch
+// über einer offenen Rückfrage und einem beschäftigten Dialog. In der Warteschlange bliebe sie unsichtbar, und das
+// Fenster ginge nicht mehr zu.
+//
 // Eingaben (etwa ein neuer Dateiname) fragt `useAskText` ab: ein Textfeld mit laufender Prüfung und, wie in
 // IntelliJ, einem Fehler direkt im Dialog, wenn die Ausführung scheitert.
 
@@ -60,7 +64,7 @@ type PendingQuestion =
   | { id: number; kind: 'buttons'; options: AskOptions; resolve: (choice: string | null) => void }
   | { id: number; kind: 'text'; options: AskTextOptions; resolve: (value: string | null) => void };
 
-const AskContext = createContext<{ ask: Ask; askText: AskText } | null>(null);
+const AskContext = createContext<{ ask: Ask; askText: AskText; askNow: Ask } | null>(null);
 let nextQuestionId = 1;
 
 /** Die Rückfragen eines Fensters; zeigt jeweils die älteste offene. */
@@ -82,7 +86,25 @@ export function DialogHost({ children }: { children: ReactNode }) {
       }),
     [],
   );
-  const [value] = useState(() => ({ ask, askText }));
+  // Die dringende Rückfrage, höchstens eine. Wird sie noch einmal gestellt, gelten die neuen Texte für die offene.
+  const [urgent, setUrgent] = useState<AskOptions | null>(null);
+  const urgentAnswer = useRef<{ promise: Promise<string | null>; resolve: (choice: string | null) => void } | null>(null);
+  const askNow = useCallback<Ask>((options) => {
+    setUrgent(options);
+    if (!urgentAnswer.current) {
+      let resolve!: (choice: string | null) => void;
+      const promise = new Promise<string | null>((r) => (resolve = r));
+      urgentAnswer.current = { promise, resolve };
+    }
+    return urgentAnswer.current.promise;
+  }, []);
+  const answerUrgent = useCallback((choice: string | null) => {
+    const open = urgentAnswer.current;
+    urgentAnswer.current = null;
+    setUrgent(null);
+    open?.resolve(choice);
+  }, []);
+  const [value] = useState(() => ({ ask, askText, askNow }));
   const current = queue[0];
   const answer = useCallback(
     (choice: string | null) => {
@@ -98,6 +120,7 @@ export function DialogHost({ children }: { children: ReactNode }) {
       {children}
       {current?.kind === 'buttons' && <AskDialog key={current.id} options={current.options} onAnswer={answer} />}
       {current?.kind === 'text' && <TextDialog key={current.id} options={current.options} onAnswer={answer} />}
+      {urgent && <AskDialog urgent options={urgent} onAnswer={answerUrgent} />}
     </AskContext>
   );
 }
@@ -107,6 +130,13 @@ export function useAsk(): Ask {
   const context = useContext(AskContext);
   if (!context) throw new Error('useAsk braucht einen DialogHost.');
   return context.ask;
+}
+
+/** Wie `useAsk`, aber sofort über allem anderen; nur für Fragen, die nicht warten können. Höchstens eine zugleich. */
+export function useAskNow(): Ask {
+  const context = useContext(AskContext);
+  if (!context) throw new Error('useAskNow braucht einen DialogHost.');
+  return context.askNow;
 }
 
 /** Die Funktion für Eingaben; nur innerhalb von `DialogHost`. */
@@ -121,10 +151,21 @@ export function isDialogOpen(): boolean {
   return document.querySelector('[role="dialog"][aria-modal="true"]') !== null;
 }
 
+/**
+ * Ob über diesem Dialog kein anderer liegt. Die Rückfrage beim Schliessen des Fensters (Ticket 38) kann über jedem Dialog
+ * erscheinen; dessen Tasten (Escape, Tab) ruhen dann. Sie liegt immer zuoberst, auch wenn darunter noch ein Dialog
+ * aufgeht; sonst stehen später geöffnete weiter hinten im Dokument.
+ */
+export function isTopDialog(dialog: Element | null): boolean {
+  if (dialog === null) return false;
+  const top = document.querySelector('[role="dialog"][data-urgent]') ?? [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].at(-1);
+  return top === dialog;
+}
+
 /** Was sich in einem Dialog mit Tab erreichen lässt. */
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
-function AskDialog({ options, onAnswer }: { options: AskOptions; onAnswer: (choice: string | null) => void }) {
+function AskDialog({ options, urgent = false, onAnswer }: { options: AskOptions; urgent?: boolean; onAnswer: (choice: string | null) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const messageId = useId();
@@ -135,16 +176,31 @@ function AskDialog({ options, onAnswer }: { options: AskOptions; onAnswer: (choi
   useLayoutEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const el = ref.current;
-    (el?.querySelector<HTMLElement>('[data-primary]') ?? el?.querySelector<HTMLElement>('button'))?.focus();
-    return () => previous?.focus({ preventScroll: true });
+    const focusPrimary = () => (el?.querySelector<HTMLElement>('[data-primary]') ?? el?.querySelector<HTMLElement>('button'))?.focus();
+    // Unter einer dringenden Rückfrage geht das Leben weiter (ein Wert ist geladen, ein Klon fertig); nimmt ihr dabei etwas
+    // den Fokus, holt sie ihn zurück. Sonst landete Getipptes unter ihr.
+    const onFocusIn = (e: FocusEvent) => {
+      if (!(e.target instanceof Node) || !el?.contains(e.target)) focusPrimary();
+    };
+    if (urgent) document.addEventListener('focusin', onFocusIn);
+    if (urgent || isTopDialog(el)) focusPrimary();
+    return () => {
+      document.removeEventListener('focusin', onFocusIn);
+      previous?.focus({ preventScroll: true });
+    };
+    // Nur beim Öffnen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // In der Capture-Phase, vor anderen Tastenbelegungen: Escape bricht ab, Tab bleibt im Dialog.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!isTopDialog(ref.current)) return;
       if (e.key === 'Escape') {
         e.preventDefault();
-        e.stopPropagation();
+        // Auch nicht an die übrigen Empfänger am Fenster: React baut den Dialog noch vor dem nächsten ab, und ein Dialog
+        // darunter, der sich später angemeldet hat, hielte sich dann für den obersten und schlösse mit (Review).
+        e.stopImmediatePropagation();
         answerRef.current(null);
       } else if (e.key === 'Tab' && ref.current) {
         keepFocusInside(e, ref.current);
@@ -156,8 +212,8 @@ function AskDialog({ options, onAnswer }: { options: AskOptions; onAnswer: (choi
 
   const { title, message, items, buttons } = options;
   return createPortal(
-    <div className="dialog-overlay">
-      <div ref={ref} className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={messageId}>
+    <div className={urgent ? 'dialog-overlay urgent' : 'dialog-overlay'}>
+      <div ref={ref} className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={messageId} data-urgent={urgent ? '' : undefined}>
         <div className="dialog-title" id={titleId}>
           {title}
         </div>
@@ -221,9 +277,10 @@ function TextDialog({ options, onAnswer }: { options: AskTextOptions; onAnswer: 
   // Escape bricht ab (nicht während der Ausführung), Tab bleibt im Dialog.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!isTopDialog(ref.current)) return;
       if (e.key === 'Escape') {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         if (!state.current.busy) state.current.onAnswer(null);
       } else if (e.key === 'Tab' && ref.current) {
         keepFocusInside(e, ref.current);

@@ -101,19 +101,18 @@ export class FakeWindowPort implements WindowPort {
     this.sessionEndListeners.push(listener);
   }
 
-  private closeRequestHandler: ((windowId: number) => Promise<void> | null) | null = null;
+  private closeRequestHandler: ((windowId: number) => Promise<boolean> | null) | null = null;
 
-  onCloseRequested(handler: (windowId: number) => Promise<void> | null): void {
+  onCloseRequested(handler: (windowId: number) => Promise<boolean> | null): void {
     this.closeRequestHandler = handler;
   }
 
   /**
    * Der Nutzer will ein Fenster schliessen (Kreuz): Erst die Arbeit des Kerns (etwa das Speichern der Tabs), dann
-   * schliesst es sich wie mit `close`.
+   * schliesst es sich wie mit `close`; liefert sie `false`, bleibt es offen.
    */
   async requestClose(windowId: number): Promise<void> {
-    await (this.closeRequestHandler?.(windowId) ?? null);
-    this.close(windowId);
+    if ((await (this.closeRequestHandler?.(windowId) ?? null)) !== false) this.close(windowId);
   }
 
   /** Der Nutzer klickt in ein Fenster. */

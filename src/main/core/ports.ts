@@ -70,10 +70,12 @@ export interface WindowPort {
   /** Meldet einmal, wenn Windows die Sitzung beendet (Abmelden, Herunterfahren). */
   onSessionEnd(listener: () => void): void;
   /**
-   * Der Nutzer schliesst ein Fenster (Kreuz, Alt + F4) oder die App endet: Das Fenster schliesst sich erst, wenn die
-   * zurückgegebene Arbeit fertig ist (etwa das Speichern seiner Tabs). Höchstens ein Handler.
+   * Der Nutzer schliesst ein Fenster (Kreuz, Alt + F4, Taskleiste) oder die App endet: Das Fenster schliesst sich erst,
+   * wenn die zurückgegebene Arbeit fertig ist (etwa das Speichern seiner Tabs), und bleibt offen, wenn sie `false`
+   * liefert (Ticket 38). Mit `null` schliesst es sofort. Der Handler wird bei jedem Versuch gefragt, auch während eine
+   * frühere Arbeit noch läuft; es zählt deren Ergebnis. Höchstens ein Handler.
    */
-  onCloseRequested(handler: (windowId: number) => Promise<void> | null): void;
+  onCloseRequested(handler: (windowId: number) => Promise<boolean> | null): void;
 }
 
 /** Der Ordnerdialog von Windows (im Testmodus über `CODIUM_TEST_PICK_DIR`). */

@@ -9,7 +9,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MAX_FONT_SIZE, MIN_FONT_SIZE, type AppSettings, type CodiumApi, type JdkInfo, type ShellId, type ShellInfo } from '../shared/types';
 import { errorText } from './errors';
-import { keepFocusInside } from './popup/Dialogs';
+import { isTopDialog, keepFocusInside } from './popup/Dialogs';
 
 /** Mindestversion von Java für den Java-Sprachserver; ältere JDKs stehen nicht zur Auswahl. */
 const MIN_JDK = 25;
@@ -67,6 +67,7 @@ export function SettingsDialog({ api, settings, onClose }: SettingsDialogProps) 
     // Escape und Tab über das Fenster: So schliesst Escape auch, wenn der Fokus nicht im Dialog liegt, und Tab bleibt
     // im Dialog (Review von Ticket 09).
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!isTopDialog(dialogRef.current)) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();

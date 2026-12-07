@@ -1161,6 +1161,11 @@ input[type='checkbox']:disabled {
   -webkit-app-region: no-drag;
 }
 
+/* Die Rückfrage beim Schliessen des Fensters (Ticket 38): über jedem anderen Dialog, auch über einem später geöffneten. */
+.dialog-overlay.urgent {
+  z-index: 70;
+}
+
 .dialog {
   display: flex;
   flex-direction: column;

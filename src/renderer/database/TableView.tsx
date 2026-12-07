@@ -9,13 +9,13 @@
 //
 // Die Zeilen sind eigene, memoisierte Komponenten: Beim Tippen in einer Zelle zeichnet nur ihre Zeile neu.
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { DB_CELL_PREFIX, type CodiumApi, type DbCellValue, type DbChangeSet, type DbRowsPage, type DbSort, type DbTableColumn, type DbTableInfo, type DbValue } from '../../shared/types';
 import { EDITOR_FONT_FAMILY, monaco } from '../editor/monaco';
 import { errorText } from '../errors';
 import type { Notify } from '../Notices';
-import { keepFocusInside, useAsk } from '../popup/Dialogs';
+import { isTopDialog, keepFocusInside, useAsk } from '../popup/Dialogs';
 import { Menu, type MenuEntry } from '../popup/Menu';
 
 const PAGE = 500;
@@ -31,8 +31,13 @@ interface TableViewProps {
   api: CodiumApi;
   notify: Notify;
   spec: TableSpec;
-  /** Meldet offene Änderungen (für die Rückfrage beim Schliessen des Tabs). */
+  /**
+   * Meldet offene Änderungen, auch eine begonnene Eingabe in einer Zelle oder im grossen Feld (für die Rückfrage beim
+   * Schliessen des Tabs, des Fensters und beim Beenden).
+   */
   onDirtyChange: (dirty: boolean) => void;
+  /** Der Nutzer hat etwas geändert (getippt, gelöscht, hinzugefügt); eine Zustimmung zum Verwerfen galt nur für vorher. */
+  onInput: () => void;
 }
 
 /** Offene Änderungen: geänderte Zellen geladener Zeilen, gelöschte geladene Zeilen, neue Zeilen. */
@@ -60,7 +65,7 @@ const cellKey = (row: number, col: number) => `${row}:${col}`;
  *  unveränderte Werte sind lang, wenn die Seite sie gekürzt hat (der Kern zählt Zeichen, JavaScript UTF-16-Einheiten). */
 const isLongText = (value: DbValue): value is string => value !== null && value.length > DB_CELL_PREFIX;
 
-export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) {
+export function TableView({ api, notify, spec, onDirtyChange, onInput }: TableViewProps) {
   const [info, setInfo] = useState<DbTableInfo | null>(null);
   const [page, setPage] = useState<DbRowsPage | null>(null);
   const [offset, setOffset] = useState(0);
@@ -108,7 +113,12 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
   const dirty = isDirty(changes);
   const onDirtyRef = useRef(onDirtyChange);
   onDirtyRef.current = onDirtyChange;
-  useEffect(() => onDirtyRef.current(dirty), [dirty]);
+  /** Im grossen Feld steht Text, der noch nicht mit „OK“ übernommen ist. */
+  const [bigEditorTouched, setBigEditorTouched] = useState(false);
+  // Alt + F4 und das Kreuz des Fensters nehmen der Zelle nicht den Fokus; ihre Eingabe ginge sonst ohne Rückfrage
+  // verloren (Ticket 38).
+  const pending = dirty || editing?.touched === true || (bigEditor !== null && bigEditorTouched);
+  useEffect(() => onDirtyRef.current(pending), [pending]);
   useEffect(() => () => onDirtyRef.current(false), []);
 
   const params = { id: spec.connectionId, schema: spec.schema, table: spec.table };
@@ -256,6 +266,7 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
   const openBig = (row: number, col: number) => {
     // Eine Auswahl auf einer Zeile, die es nicht mehr gibt (etwa nach „Revert“), öffnet nichts (Review).
     if (row < 0 || row >= rowCount || !columns[col] || columns[col].binary) return;
+    setBigEditorTouched(false);
     setBigEditor({ row, col });
     if (isTruncated(row, col) && !isEdited(row, col)) ensureFull(row, col).catch(() => {});
   };
@@ -284,6 +295,7 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
 
   /** „Set NULL“: Bei einer gekürzten Zelle braucht der Änderungssatz erst den Hash ihres vollständigen Werts. */
   const setNull = (row: number, col: number) => {
+    onInput();
     if (!isTruncated(row, col) || originalAt(row, col) !== undefined) {
       setCell(row, col, null);
       return;
@@ -299,6 +311,7 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
 
   const addRow = () => {
     if (readOnly || saving || loading) return;
+    onInput();
     setChanges((c) => ({ ...c, added: [...c.added, new Map()] }));
     setSelected({ row: rowCount, col: 0 });
     window.setTimeout(() => gridRef.current?.scrollTo({ top: gridRef.current.scrollHeight }), 0);
@@ -306,6 +319,7 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
 
   const toggleDelete = (row: number) => {
     if (readOnly || saving || loading) return;
+    onInput();
     setChanges((c) => {
       if (row >= loaded.length) {
         const set = new Set(c.addedDeleted);
@@ -379,11 +393,12 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
     setMenu(null);
   };
 
-  const commitEdit = () => {
+  /** `refocus`: danach weiter in der Tabelle; nicht, wenn etwas anderes den Fokus genommen hat (etwa eine Rückfrage). */
+  const commitEdit = (refocus = true) => {
     if (!editing) return;
     if (editing.touched) setCell(editing.row, editing.col, editing.value);
     setEditing(null);
-    gridRef.current?.focus();
+    if (refocus) gridRef.current?.focus();
   };
 
   const startEdit = (row: number, col: number) => {
@@ -429,10 +444,15 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
       e.preventDefault();
       setMenu({ x: e.clientX, y: e.clientY, row, col });
     },
-    editChange: (value) => setEditing((current) => (current ? { ...current, value, touched: true } : current)),
-    editBlur: () => {
+    editChange: (value) => {
+      onInput();
+      setEditing((current) => (current ? { ...current, value, touched: true } : current));
+    },
+    editBlur: (e) => {
+      // Eine Rückfrage nimmt nur vorübergehend den Fokus: Die Eingabe bleibt stehen, und „Cancel“ führt zu ihr zurück.
+      if (e.relatedTarget instanceof Element && e.relatedTarget.closest('[aria-modal="true"]')) return;
       if (editAborted.current) editAborted.current = false;
-      else commitEdit();
+      else commitEdit(e.relatedTarget === null);
     },
     editKeyDown: (e) => {
       if (e.key === 'Enter' && !e.ctrlKey) {
@@ -453,7 +473,7 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
       doubleClick: (row, col) => handlersRef.current.doubleClick(row, col),
       contextMenu: (row, col, e) => handlersRef.current.contextMenu(row, col, e),
       editChange: (value) => handlersRef.current.editChange(value),
-      editBlur: () => handlersRef.current.editBlur(),
+      editBlur: (e) => handlersRef.current.editBlur(e),
       editKeyDown: (e) => handlersRef.current.editKeyDown(e),
     }),
     [],
@@ -601,6 +621,10 @@ export function TableView({ api, notify, spec, onDirtyChange }: TableViewProps) 
               json={columns[col].json}
               readOnly={!canEdit(col) || isDeleted(row)}
               onApply={(value) => setCell(row, col, value)}
+              onTouchedChange={(touched) => {
+                onInput();
+                setBigEditorTouched(touched);
+              }}
               onClose={close}
             />
           );
@@ -615,7 +639,7 @@ interface CellHandlers {
   doubleClick(row: number, col: number): void;
   contextMenu(row: number, col: number, e: ReactMouseEvent): void;
   editChange(value: string): void;
-  editBlur(): void;
+  editBlur(e: ReactFocusEvent): void;
   editKeyDown(e: ReactKeyboardEvent<HTMLInputElement>): void;
 }
 
@@ -669,7 +693,7 @@ const TableRow = memo(function TableRow({ row, label, columns, loaded, added, ed
                 spellCheck={false}
                 value={editing.value}
                 onChange={(e) => handlers.editChange(e.target.value)}
-                onBlur={() => handlers.editBlur()}
+                onBlur={(e) => handlers.editBlur(e)}
                 onKeyDown={(e) => handlers.editKeyDown(e)}
               />
             ) : value === null ? (
@@ -701,7 +725,7 @@ function ValuePending({ title, message, onClose }: { title: string; message: str
   useEffect(() => {
     closeRef.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && isTopDialog(closeRef.current?.closest('[role="dialog"]') ?? null)) {
         e.preventDefault();
         e.stopPropagation();
         onCloseRef.current();
@@ -735,7 +759,24 @@ function ValuePending({ title, message, onClose }: { title: string; message: str
 }
 
 /** „Open Editor“: ein grösseres Feld für lange Texte und JSON (mit Farben). */
-function ValueEditor({ title, value, json, readOnly, onApply, onClose }: { title: string; value: DbValue; json: boolean; readOnly: boolean; onApply: (value: string) => void; onClose: () => void }) {
+function ValueEditor({
+  title,
+  value,
+  json,
+  readOnly,
+  onApply,
+  onTouchedChange,
+  onClose,
+}: {
+  title: string;
+  value: DbValue;
+  json: boolean;
+  readOnly: boolean;
+  onApply: (value: string) => void;
+  /** Ob der Text vom geöffneten Wert abweicht. */
+  onTouchedChange: (touched: boolean) => void;
+  onClose: () => void;
+}) {
   const hostRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
@@ -756,7 +797,11 @@ function ValueEditor({ title, value, json, readOnly, onApply, onClose }: { title
     });
     editorRef.current = editor;
     editor.focus();
+    // Über die Version statt den Text: Ein Wert von mehreren MB würde sonst bei jedem Tastendruck verglichen.
+    const opened = model.getAlternativeVersionId();
+    model.onDidChangeContent(() => onTouchedChange(model.getAlternativeVersionId() !== opened));
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!isTopDialog(dialogRef.current)) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();

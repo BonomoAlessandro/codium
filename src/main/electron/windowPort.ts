@@ -30,9 +30,9 @@ export class ElectronWindowPort implements WindowPort {
   /** Ob ein Fenster maximiert ist; bleibt stehen, solange es minimiert ist (dann meldet Electron „nicht maximiert“). */
   private readonly maximized = new Map<number, boolean>();
   private sessionEnded = false;
-  private closeRequestHandler: ((windowId: number) => Promise<void> | null) | null = null;
+  private closeRequestHandler: ((windowId: number) => Promise<boolean> | null) | null = null;
 
-  onCloseRequested(handler: (windowId: number) => Promise<void> | null): void {
+  onCloseRequested(handler: (windowId: number) => Promise<boolean> | null): void {
     this.closeRequestHandler = handler;
   }
 
@@ -101,29 +101,28 @@ export class ElectronWindowPort implements WindowPort {
     win.on('unmaximize', () => this.maximized.set(id, false));
     // Die Lage wird gelesen, solange das Fenster noch existiert; im Testmodus wird keine Lage gemeldet.
     let lastPlacement: WindowPlacement | null = null;
-    // Vor dem Schliessen die Arbeit des Kerns (Tabs speichern); danach schliesst sich das Fenster wirklich.
+    // Vor dem Schliessen die Arbeit des Kerns (Tabs speichern, nach offenen Änderungen fragen); danach schliesst sich das
+    // Fenster wirklich oder bleibt offen.
     let closeState: 'open' | 'preparing' | 'ready' = 'open';
     win.on('close', (event) => {
       const handler = this.closeRequestHandler;
       if (handler && closeState !== 'ready') {
-        const work = closeState === 'open' ? handler(id) : null;
-        // Ohne Arbeit (etwa während Codium endet) schliesst das Fenster sofort; aufgehalten würde das Beenden abbrechen.
-        if (closeState === 'open' && work === null) {
-          closeState = 'ready';
-          lastPlacement = this.placement(id);
-          return;
-        }
-        event.preventDefault();
+        // Auch ein weiterer Versuch geht an den Kern: Er erinnert eine offene Frage, und endet Codium inzwischen, schliesst
+        // das Fenster sofort (aufgehalten würde es das Beenden abbrechen; Ticket 38).
+        const work = handler(id);
         if (work !== null) {
+          event.preventDefault();
+          if (closeState === 'preparing') return;
           closeState = 'preparing';
           void work
-            .catch(() => {})
-            .finally(() => {
-              closeState = 'ready';
-              if (!win.isDestroyed()) win.close();
+            .catch(() => true)
+            .then((close) => {
+              closeState = close ? 'ready' : 'open';
+              if (close && !win.isDestroyed()) win.close();
             });
+          return;
         }
-        return;
+        closeState = 'ready';
       }
       lastPlacement = this.placement(id);
     });
