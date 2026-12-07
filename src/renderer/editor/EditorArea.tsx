@@ -34,6 +34,7 @@ import {
 import { errorText } from '../errors';
 import type { ChangeKind } from '../git/fileStatus';
 import { ChevronDownIcon, CloseIcon, FileIcon, PinIcon } from '../icons';
+import { useTabStrip } from '../tabStrip';
 import { FileTypeIcon } from '../project/FileTypeIcon';
 import { useJavaKindStore } from '../project/javaKinds';
 import { shortcutLabel, type KeyCommand, type ToolWindowCommand } from '../keymap';
@@ -1118,42 +1119,8 @@ export const EditorArea = forwardRef<EditorAreaHandle, EditorAreaProps>(function
 
   // ---------- Tableiste: Überlauf, Scrollen, aktiven Tab zeigen ----------
 
-  const tabListRef = useRef<HTMLDivElement>(null);
-  const [overflowing, setOverflowing] = useState(false);
   const hasTabs = tabs.length > 0;
-  useEffect(() => {
-    const list = tabListRef.current;
-    if (!list) {
-      setOverflowing(false);
-      return;
-    }
-    const measure = () => setOverflowing(list.scrollWidth > list.clientWidth + 1);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(list);
-    for (const child of list.children) observer.observe(child);
-    return () => observer.disconnect();
-  }, [tabs]);
-
-  // Der aktive Tab ist immer zu sehen.
-  useEffect(() => {
-    if (active === null) return;
-    const el = tabListRef.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(pathKey(active))}"]`);
-    el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [active, tabs]);
-
-  // Das Mausrad scrollt die Tableiste waagrecht (React meldet `wheel` nur passiv, daher direkt am Element).
-  useEffect(() => {
-    const list = tabListRef.current;
-    if (!list) return;
-    const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.deltaY === 0 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-      e.preventDefault();
-      list.scrollLeft += e.deltaY;
-    };
-    list.addEventListener('wheel', onWheel, { passive: false });
-    return () => list.removeEventListener('wheel', onWheel);
-  }, [hasTabs]);
+  const { listRef: tabListRef, overflowing } = useTabStrip(tabs, active);
 
   // ---------- Ctrl + Mausrad: Schriftgrösse aller Editoren ----------
 

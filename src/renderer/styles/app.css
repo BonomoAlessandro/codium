@@ -380,7 +380,23 @@ input[type='checkbox']:disabled {
 }
 
 .tool-window-title {
+  flex: none;
   font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Tabs im Kopf (Ticket 41): rechts vor den Knöpfen. Nur die Leiste darin gibt nach und scrollt; die Knöpfe daneben bleiben. */
+.tool-window-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin: 0 2px 0 auto;
+  padding-left: 12px;
+}
+
+.tool-window-tabs > .icon-button {
+  flex: none;
 }
 
 .tool-window-actions {
@@ -1689,20 +1705,39 @@ input[type='checkbox']:disabled {
 
 /* ---------- Werkzeugfenster „Find“ ---------- */
 
+/* Beliebig viele Reiter: Die Leiste scrollt waagrecht wie die Datei-Tabs (tabStrip.ts), ohne sichtbare Bildlaufleiste; für
+   eine ist der Kopf zu niedrig. */
 .find-tabs {
   display: flex;
   gap: 2px;
-  margin-right: auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.find-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .find-tab {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 4px;
+  box-sizing: border-box;
+  max-width: 240px;
   padding: 2px 4px 2px 8px;
   color: var(--text-muted);
+  white-space: nowrap;
   border-radius: var(--radius-s);
   cursor: default;
+}
+
+.find-tab-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .find-tab.active {
@@ -1712,6 +1747,7 @@ input[type='checkbox']:disabled {
 
 .find-tab-close {
   display: inline-grid;
+  flex: none;
   place-items: center;
   width: 16px;
   height: 16px;
@@ -1990,15 +2026,6 @@ input[type='checkbox']:disabled {
 }
 
 /* ---------- Terminal (Ticket 11) ---------- */
-
-.terminal-tabs {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  /* Viele Tabs: waagrecht blättern, „+“ bleibt erreichbar. Der Balken sieht aus wie alle (Abschnitt „Scrollbalken“). */
-  overflow-x: auto;
-}
 
 .terminal-tab-rename {
   width: 120px;

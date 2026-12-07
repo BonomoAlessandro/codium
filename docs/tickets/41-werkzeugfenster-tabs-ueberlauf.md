@@ -59,6 +59,30 @@ Dieses Ticket kam nach Ticket 34 dazu, auf Wunsch des Nutzers (2026-12-04). Beim
 - [ ] Mausrad, Pfeil und Klick auf einen Tab führen schnell zum gesuchten Terminal.
 - [ ] Ein langer Name nach dem Umbenennen wird sauber gekürzt.
 
+## Umsetzung (Agent, 2026-12-07)
+
+- **Ursache** wie vermutet: Die Leiste lag in einem Bereich, der mit seinem Inhalt wuchs, und die Tabs durften schrumpfen und umbrechen. „Find“ hatte dasselbe Problem: Mit 16 Trefferlisten ragte die Leiste bis 1'653 px in ein 1'260 px breites Fenster.
+- **Aufbau des Kopfs:** Die Tabs stehen jetzt zwischen Titel und Knöpfen und geben als Einzige nach (`ToolWindowHeader`, Eigenschaft `tabs`). „+“ und Pfeil stehen neben der Leiste, rechts vom letzten sichtbaren Tab. Mit wenigen Tabs sieht der Kopf aus wie vorher.
+- **Eine Komponente für beide** (`src/renderer/project/ToolWindowTabs.tsx`): Terminal und „Find“ nutzen sie. Den Pfeil hat damit auch „Find“; verlangt war er dort nicht, er kostet aber nichts, und beide verhalten sich gleich. „Git“ hat nur zwei feste Reiter und bleibt, wie es ist.
+- **Ein Verhalten für alle Leisten** (`src/renderer/tabStrip.ts`): Mausrad, Überlauf und Einscrollen standen schon bei den Datei-Tabs (Ticket 06) und sind jetzt ein gemeinsamer Hook. Für die Datei-Tabs ändert sich nichts. Neu ist nur, dass auch beim Erscheinen des Pfeils eingescrollt wird: Er macht die Leiste schmaler, und der neue Tab im Terminal wäre sonst halb verdeckt. Bei den Datei-Tabs fiel das nie auf, weil sie beim Laden der Datei ohnehin noch einmal einscrollen.
+- **Scrollbalken:** keiner, wie bei den Datei-Tabs. Der Kopf ist 32 px hoch und ein Tab 22 px; die 11 px hohe Greiffläche aus Ticket 34 läge auf den Titeln oder machte den Kopf höher. Das Mausrad, der Pfeil und das Einscrollen ersetzen ihn.
+- **Kreuz und Mittelklick:**
+  - Das Kreuz eines Tabs wählt ihn nicht mehr aus, wie bei den Datei-Tabs. Sonst scrollte ein halb verdeckter Tab beim Druck ins Bild, und das Kreuz rutschte unter der Maus weg.
+  - Der Mittelklick startet nicht mehr das eigene Scrollen von Chromium, das es auf scrollbaren Flächen gibt.
+- **Langer Titel:** höchstens 240 px breit, mit „…“; der volle Titel steht im Tooltip, bei jedem Tab.
+
+### Tests
+
+- **`test/ui/toolWindowTabs.test.ts`**, 3 Tests:
+  - **Terminal mit 30 Tabs:** Kopf 32 px hoch und ganz im Fenster; Titel, Leiste, „+“, Pfeil und „Hide“ nebeneinander ohne Überdeckung; alle Titel einzeilig. Nach jedem „+“ ist der neue Tab ganz zu sehen. Dazu Mausrad in beide Richtungen, Pfeil mit 30 Einträgen und Auswahl eines verdeckten Tabs samt Fokus im Terminal, Schliessen des aktiven und eines anderen Tabs, Kreuz am Rand, Mittelklick, Verbergen und „Open in Terminal“.
+  - **Langer Name** nach dem Umbenennen.
+  - **„Find“** mit 16 Trefferlisten.
+- **`test/ui/editorKeys.test.ts`:** Der Test zu vielen Datei-Tabs prüft jetzt nach jedem Öffnen, dass der neue Tab ganz zu sehen ist.
+- Am Stand vor dem Ticket sind alle drei neuen Tests rot.
+- **Gegenproben:** Rot werden sie auch ohne Einscrollen beim Pfeil, ohne Mausrad, mit einem Kreuz, das den Tab auswählt, mit dem eigenen Scrollen von Chromium beim Mittelklick, mit umbrechenden Titeln, mit einer Leiste, die nicht nachgibt, und mit einem Pfeil, der nicht wählt. Zwei blieben grün:
+  - Ein eigener Zustand für „Werkzeugfenster wieder sichtbar“ war überflüssig und ist entfernt.
+  - `flex: none` an den Tabs sagt nur ausdrücklich, was einzeilige Titel schon bewirken.
+
 ## Hinweise
 
 - **Spielregeln:**
