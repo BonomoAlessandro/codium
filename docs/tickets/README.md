@@ -70,7 +70,7 @@ Die Tickets zerlegen die [Spezifikation](../specs/codium-v1.md) in Abschnitte, d
 
 ## Übersicht
 
-Stand 2026-12-07: Codium 1 ist abgeschlossen, Tickets 01 bis 23 erledigt. Die Abnahme von Hand macht der Nutzer im Alltag ([Prüfliste](../abnahme.md)); Abweichungen werden neue Tickets. Auch die später dazugekommenen Tickets 24 bis 40 sind erledigt. Bei Ticket 30 (Absturz des TypeScript-Servers) blieb die Ursache offen; dank seines Protokolls ist sie inzwischen gefunden und in Ticket 36 behoben. Offen ist Ticket 41 (viele Tabs im Terminal und in „Find“). Offene Punkte, Entscheide und bekannte Grenzen: [offene-punkte.md](../offene-punkte.md).
+Stand 2026-12-07: Codium 1 ist abgeschlossen, Tickets 01 bis 23 erledigt. Die Abnahme von Hand macht der Nutzer im Alltag ([Prüfliste](../abnahme.md)); Abweichungen werden neue Tickets. Auch die später dazugekommenen Tickets 24 bis 41 sind erledigt. Bei Ticket 30 (Absturz des TypeScript-Servers) blieb die Ursache offen; dank seines Protokolls ist sie inzwischen gefunden und in Ticket 36 behoben. Offene Tickets gibt es zurzeit keine. Offene Punkte, Entscheide und bekannte Grenzen: [offene-punkte.md](../offene-punkte.md).
 
 | Nr. | Ticket | Typ | Blockiert durch | Etappe | Stand |
 |---|---|---|---|---|---|
@@ -114,7 +114,7 @@ Stand 2026-12-07: Codium 1 ist abgeschlossen, Tickets 01 bis 23 erledigt. Die Ab
 | 38 | [Datenbank: Rückfrage beim Schliessen des Fensters und bei „Exit“ mit offenen Tabellen-Änderungen](38-datenbank-rueckfrage-beim-schliessen.md) | AFK | – | – | erledigt |
 | 39 | [Monacos eingebaute dompurify-Kopie auf die aktuelle Version heben](39-dompurify-in-monaco.md) | AFK | – | – | erledigt |
 | 40 | [Typpakete von npm (ATA) in allen Testläufen abschalten](40-typpakete-in-tests-abschalten.md) | AFK | – | – | erledigt |
-| 41 | [Viele Tabs im Terminal und in „Find“: Leiste scrollt, Titel bleiben einzeilig, Knöpfe bleiben sichtbar](41-werkzeugfenster-tabs-ueberlauf.md) | AFK | – | – | offen |
+| 41 | [Viele Tabs im Terminal und in „Find“: Leiste scrollt, Titel bleiben einzeilig, Knöpfe bleiben sichtbar](41-werkzeugfenster-tabs-ueberlauf.md) | AFK | – | – | erledigt |
 
 ```mermaid
 flowchart LR

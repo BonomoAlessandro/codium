@@ -1,6 +1,6 @@
 # 41 – Viele Tabs im Terminal und in „Find“: Leiste scrollt, Titel bleiben einzeilig, Knöpfe bleiben sichtbar
 
-Status: `ready-for-agent` · Typ: AFK
+Status: `erledigt` (2026-12-07) · Typ: AFK
 Blockiert durch: –
 User Stories: keine eigene; ergänzt die Terminal-Tabs (Spezifikation, „Terminal“) und die Trefferlisten in „Find“
 Spezifikation: „Terminal“ (Tabs), „Oberfläche“ (Werkzeugfenster, Design: Scrollbalken)
@@ -42,16 +42,16 @@ Dieses Ticket kam nach Ticket 34 dazu, auf Wunsch des Nutzers (2026-12-04). Beim
 
 ## Akzeptanzkriterien
 
-- [ ] Ein Playwright-Test im Testmodus öffnet so viele Terminals, dass die Tabs nicht mehr hineinpassen (etwa 30), und prüft:
+- [x] Ein Playwright-Test im Testmodus öffnet so viele Terminals, dass die Tabs nicht mehr hineinpassen (etwa 30), und prüft:
   - die Kopfzeile hat ihre normale Höhe und liegt ganz im Fenster;
   - der Titel „Terminal“, „+“ und „Hide“ sind sichtbar und bedienbar;
   - jeder Titel ist einzeilig;
   - die Leiste scrollt mit dem Mausrad;
   - der aktive bzw. neue Tab ist in der Leiste sichtbar;
   - der Pfeil listet alle Tabs, und ein Klick wählt einen verdeckten Tab.
-- [ ] Ein Test prüft „Find“ mit vielen Trefferlisten, soweit dort dasselbe Problem bestand: Kopfzeile normal hoch und im Fenster, Titel einzeilig.
-- [ ] Die bestehenden Tests zum Terminal (`test/ui/terminal.test.ts`) und zu „Find“ bleiben grün.
-- [ ] `npm run typecheck`, `npm test` und `npm run test:ui` sind grün.
+- [x] Ein Test prüft „Find“ mit vielen Trefferlisten, soweit dort dasselbe Problem bestand: Kopfzeile normal hoch und im Fenster, Titel einzeilig.
+- [x] Die bestehenden Tests zum Terminal (`test/ui/terminal.test.ts`) und zu „Find“ bleiben grün.
+- [x] `npm run typecheck`, `npm test` und `npm run test:ui` sind grün.
 
 ## Abnahme von Hand
 
@@ -90,6 +90,15 @@ Dieses Ticket kam nach Ticket 34 dazu, auf Wunsch des Nutzers (2026-12-04). Beim
   - Ein eigener Zustand für „Werkzeugfenster wieder sichtbar“ war überflüssig und ist entfernt.
   - `flex: none` an den Tabs sagt nur ausdrücklich, was einzeilige Titel schon bewirken.
   - Zu den Änderungen aus dem Review gibt es 13 weitere. Alle werden rot; eine erst, nachdem der Test zum Fokus geschärft war.
+
+### Testläufe (2026-12-07)
+
+- `npm run typecheck`: sauber, vor und nach dem Review.
+- **Vor dem Review:** `npm test` mit 67 Dateien und 633 Tests grün, dazu einzeln die UI-Tests zu Tabs, Terminal, Suche und Tastenkürzeln. Einen vollen UI-Lauf gab es erst nach dem Review.
+- **Nach dem Review:**
+  - `npm run test:ui` (ab 13:19): 36 Dateien, 137 Tests grün, 1'034 s. Der Rechner war nebenher belastet.
+  - `npm test`, erster Lauf: 632 von 633. Rot war „bewertet 100 000 Pfade schnell genug für jeden Tastendruck“ (`search.test.ts`) nach 44 s. Der geprüfte Code ist gegenüber `main` unverändert. Einzeln danach 3 von 3 grün; nachgetragen in `offene-punkte.md` unter „Wackelige Tests“.
+  - `npm test`, zweiter Lauf: 67 Dateien, 633 Tests grün.
 
 ## Review
 
